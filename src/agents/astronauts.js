@@ -1,7 +1,8 @@
 import { reflectionUniforms, withLocalReflections } from '../world/reflections.js'
 import * as THREE from 'three'
 import * as BufferGeometryUtils from 'three/addons/utils/BufferGeometryUtils.js'
-import { buildFaceAtlas, FACE, FACE_LOOPS, FRAME_COLS, FRAME_ROWS } from './faces.js'
+import { FACE, FACE_LOOPS } from './faces.js'
+import { FacePack, MOODS, MAX_PEOPLE, moodForFrame } from './face-pack.js'
 import { animateFace } from './face-animation.js'
 import { attachMatrixAt, decorateSkinned, frameFor } from './crew.js'
 import { bendPoint, withCurve } from '../core/curve.js'
@@ -156,7 +157,12 @@ export class Astronauts {
     scene.add(this.group)
 
     this.reflectionUniforms = reflectionUniforms()
-    this.faceTexture = buildFaceAtlas(Math.min(settings.textureSize * 2, 1024))
+    // Maxa World: faces are the class's own — a photo (or drawn portrait) per person, one
+    // column per mood. See face-pack.js. Agents pick their person up lazily, so a manifest
+    // that arrives after the first roster just re-deals them.
+    this.facePack = new FacePack()
+    this.faceTexture = this.facePack.texture
+    this.facePack.load(import.meta.env?.BASE_URL || '/')
     this._buildMeshes(Math.max(64, settings.get('maxAgents')))
 
     // Reusable scratch — allocating inside the frame loop is what makes GC hitch.
@@ -233,6 +239,10 @@ export class Astronauts {
 
     // The shallow curved CRT sits inside the helmet, separated from the glass by air.
     const faceGeo = screenGeometry(R)
+    // Maxa World: the face is a person, not a status screen sunk deep in a helmet — so it
+    // comes forward to the mouth of the hood and fills it.
+    faceGeo.scale(1.08, 1.08, 1)
+    faceGeo.translate(0, 0, R * 0.13)
     parts.face = this._mesh(faceGeo, this._faceMaterial(), capacity, false)
     this._attachFrameAttribute(parts.face, capacity)
 
@@ -240,6 +250,11 @@ export class Astronauts {
       mesh.frustumCulled = false // one bounding volume for every agent everywhere is useless
       this.group.add(mesh)
     }
+    // Maxa World's crew are classmates, not astronauts: no glass bowl over the face, no
+    // antenna. The hood (the old helmet shell) takes the person's hair colour instead.
+    parts.visor.visible = false
+    parts.antenna.visible = false
+    parts.tip.visible = false
     // What a working astronaut pulls out now and then to check on things — see props.js.
     this.props = new Props(R, capacity)
     for (const mesh of this.props.meshes) this.group.add(mesh)
@@ -369,19 +384,20 @@ export class Astronauts {
     return mat
   }
 
-  /** Opaque recessed CRT. Spatial detail fades below the pixel grid so a camera move
-   * cannot turn the phosphor pattern into moire or temporal flicker. No time noise. */
+  /**
+   * The face screen: the person's photo for the current mood, filling the round opening,
+   * with a thin ring in the agent's status colour so working, waiting and blocked still read
+   * from across the colony. Not tone-mapped — a photo should look like the photo.
+   */
   _faceMaterial() {
-    const mat = new THREE.MeshBasicMaterial({ map: this.faceTexture, toneMapped: true })
+    const mat = new THREE.MeshBasicMaterial({ map: this.faceTexture, toneMapped: false })
     mat.onBeforeCompile = (shader) => {
-      shader.uniforms.uFrameScale = { value: new THREE.Vector2(1 / FRAME_COLS, 1 / FRAME_ROWS) }
-      shader.uniforms.uGlow = { value: 1.55 }
+      shader.uniforms.uFrameScale = { value: this.facePack.frameScale }
       withCurve(shader)
       this._faceUniforms = shader.uniforms
       shader.vertexShader = shader.vertexShader
         .replace('#include <common>', `#include <common>
           attribute vec2 aFrame;
-          uniform vec2 uFrameScale;
           varying vec2 vScreenUv;
           varying vec2 vFrameOrigin;`)
         .replace('#include <uv_vertex>', `#include <uv_vertex>
@@ -389,36 +405,55 @@ export class Astronauts {
           vFrameOrigin = aFrame;`)
       shader.fragmentShader = shader.fragmentShader
         .replace('#include <common>', `#include <common>
-          uniform float uGlow;
           uniform vec2 uFrameScale;
           varying vec2 vScreenUv;
           varying vec2 vFrameOrigin;`)
         .replace('#include <map_fragment>', `
-          // Static barrel distortion bends the lettering and raster together on the
-          // inner tube; the outer window and its reflections stay undistorted.
-          vec2 tube = ( vScreenUv - 0.5 ) * 2.0;
-          vec2 crtUv = 0.5 + 0.5 * tube * ( 1.0 + 0.085 * dot( tube, tube ) );
-          vec2 atlasUv = clamp( crtUv, 0.003, 0.997 ) * uFrameScale + vFrameOrigin;
-          float mask = texture2D( map, atlasUv ).r;
-          float scanY = crtUv.y * 44.0;
-          float scanDetail = 1.0 - smoothstep( 0.28, 0.5, fwidth( scanY ) );
-          // Keep the average brightness constant as unresolvable lines fade away.
-          float raster = 0.77 - scanDetail * 0.23 * cos( scanY * 6.2831853 );
-          vec2 phosphor = crtUv * vec2( 120.0, 88.0 );
-          float dotDetail = 1.0 - smoothstep( 0.25, 0.5, max( fwidth( phosphor.x ), fwidth( phosphor.y ) ) );
-          float grain = 1.0 - dotDetail * 0.045 * ( 1.0 + cos( phosphor.x * 6.2831853 ) * cos( phosphor.y * 6.2831853 ) );
-          float edge = smoothstep( 0.25, 0.5, length( vScreenUv - 0.5 ) );
-          vec3 screen = vec3( 0.014, 0.031, 0.079 ) * ( 1.0 - edge * 0.48 );
-          // The dim phosphor bed shares the raster, while status colours still belong
-          // to each agent and every existing atlas expression remains available.
-          // Blue phosphor stripes remain visible on the unlit portions of the CRT.
-          vec3 bed = screen * ( 0.74 - scanDetail * 0.26 * cos( scanY * 6.2831853 ) );
-          diffuseColor.rgb = ( bed + vColor.rgb * mask * uGlow * raster ) * grain;
+          vec2 atlasUv = clamp( vScreenUv, 0.004, 0.996 ) * uFrameScale + vFrameOrigin;
+          vec3 photo = texture2D( map, atlasUv ).rgb;
+          float r = length( vScreenUv - 0.5 ) * 2.0;
+          float ring = smoothstep( 0.8, 0.93, r );
+          // A soft inner shade at the rim gives the face some depth inside the hood.
+          photo *= 1.0 - smoothstep( 0.55, 0.85, r ) * 0.25;
+          diffuseColor.rgb = mix( photo, min( vColor.rgb * 0.6, vec3( 1.6 ) ), ring );
           diffuseColor.a = 1.0;
         `)
         .replace('#include <color_fragment>', '')
     }
     return mat
+  }
+
+  /**
+   * Which person of the class this agent is, dealt from a hash of its id so it is stable
+   * across reloads, and probed past anyone already on screen while there are faces to spare.
+   * Sets the hoodie and hair colours that ride on the body and the hood.
+   */
+  _personOf(agent) {
+    const pack = this.facePack
+    if (agent.personVersion === pack.version) return agent.person
+    const n = pack.people.length
+    const used = new Map()
+    for (const other of this.agents) {
+      if (other !== agent && other.personVersion === pack.version) used.set(other.person, (used.get(other.person) || 0) + 1)
+    }
+    const start = (hash(agent.id) >>> 0) % n
+    let best = start
+    for (let k = 0; k < n; k++) {
+      const idx = (start + k) % n
+      if ((used.get(idx) || 0) < (used.get(best) || 0)) best = idx
+      if (!used.get(idx)) {
+        best = idx
+        break
+      }
+    }
+    const who = pack.people[best]
+    agent.person = best
+    agent.personName = who.name
+    agent.personVersion = pack.version
+    agent.hoodie = new THREE.Color(who.hoodie).getHex()
+    agent.hair = new THREE.Color(who.hair).getHex()
+    agent.colorDirty = true
+    return best
   }
 
   _attachFrameAttribute(mesh, capacity) {
@@ -447,12 +482,7 @@ export class Astronauts {
 
   onSettingsChanged(changed) {
     if (changed.has('shadows')) this._applyShadowFlags()
-    if (changed.has('textureQuality')) {
-      this.faceTexture.dispose()
-      this.faceTexture = buildFaceAtlas(Math.min(this.settings.textureSize * 2, 1024))
-      this.parts.face.material.map = this.faceTexture
-      this.parts.face.material.needsUpdate = true
-    }
+    // The face atlas is photos at a fixed size, so texture quality no longer rebuilds it.
     if (changed.has('maxAgents')) {
       // The instanced buffers are sized at build time, so a bigger roster needs new ones.
       const wanted = Math.max(64, this.settings.get('maxAgents'))
@@ -1578,10 +1608,11 @@ export class Astronauts {
       const c = this._color
       if (agent.index !== i || agent.colorDirty) {
         agent.colorDirty = false
-        crew?.setColorAt(i, c.setHex(agent.suit))
-        helmet.setColorAt(i, c.setHex(agent.suit))
+        crew?.setColorAt(i, c.setHex(agent.hoodie ?? agent.suit))
+        // The hood is the hoodie's own, pulled up; the person's hair is in their photo.
+        helmet.setColorAt(i, c.setHex(agent.hoodie ?? agent.suit).multiplyScalar(1.08))
         antenna.setColorAt(i, c.setHex(agent.suit))
-        pack.setColorAt(i, c.setHex(agent.suit))
+        pack.setColorAt(i, c.setHex(agent.hair ?? agent.suit).lerp(_white, 0.15))
         face.setColorAt(i, agent.eye)
         staticDirty = true
       }
@@ -1594,10 +1625,10 @@ export class Astronauts {
       tip.setColorAt(i, c.copy(agent.eye).multiplyScalar(0.6 + pulse * 1.1))
       lamp.setColorAt(i, c.copy(agent.trim).multiplyScalar(0.7 + pulse * 1.6))
 
-      // Atlas frame for the face.
-      const f = agent.faceFrame
-      frames[i * 2] = (f % FRAME_COLS) / FRAME_COLS
-      frames[i * 2 + 1] = 1 - (Math.floor(f / FRAME_COLS) + 1) / FRAME_ROWS
+      // Atlas frame for the face: this agent's person, in the mood its face frame stands for.
+      const person = this._personOf(agent)
+      frames[i * 2] = moodForFrame(agent.faceFrame) / MOODS.length
+      frames[i * 2 + 1] = 1 - (person + 1) / MAX_PEOPLE
 
       agent.index = i
       this._drawnAgents[i] = agent
@@ -1899,6 +1930,8 @@ function ring(inner, outer, color, opacity) {
   mesh.renderOrder = 3
   return mesh
 }
+
+const _white = new THREE.Color(1, 1, 1)
 
 function hash(str) {
   let h = 2166136261
