@@ -32,6 +32,7 @@ const ICON = {
   settings: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.6a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>`,
   eye: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7z"/><circle cx="12" cy="12" r="3"/></svg>`,
   eyeOff: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M9.9 4.24A9.1 9.1 0 0 1 12 4c6.5 0 10 7 10 7a18.5 18.5 0 0 1-2.16 3.19M6.6 6.6C4.06 8.2 2 11 2 11s3.5 7 10 7a9.7 9.7 0 0 0 5.4-1.6"/><path d="M14.12 14.12a3 3 0 1 1-4.24-4.24M2 2l20 20"/></svg>`,
+  world: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M8 3H3v5M16 3h5v5M8 21H3v-5M16 21h5v-5"/><circle cx="12" cy="12" r="3.2"/></svg>`,
   home: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10.5 12 3l9 7.5"/><path d="M5 9.5V20h14V9.5"/><path d="M9.5 20v-6h5v6"/></svg>`,
   next: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 8v4.5M12 16h.01"/></svg>`,
   sun: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>`,
@@ -463,6 +464,7 @@ export class Hud {
     on('#btn-help', 'click', () => this.toggleHelp())
     on('#btn-shot', 'click', () => this.actions.screenshot?.())
     on('#btn-home', 'click', () => this.actions.resetView?.())
+    on('#btn-world', 'click', () => this.actions.worldView?.())
     on('#btn-next', 'click', () => this.actions.focusNeedsYou?.())
     on('#btn-orbit', 'click', () => this.setOrbit(this.actions.toggleOrbit?.()))
     on('#btn-walk', 'click', () => this.setStroll(this.actions.toggleStroll?.()))
@@ -661,7 +663,7 @@ export class Hud {
     // you leave the panel open.
     const signature =
       `${project.name}~${project.path}~${project.accent}~${project.selectedId}~${Math.floor(Date.now() / 60000)}~` +
-      project.threads.map((t) => `${t.id}:${t.status}:${t.title}:${t.lastActivityAt}`).join('|') +
+      project.threads.map((t) => `${t.id}:${t.status}:${t.title}:${t.lastActivityAt}:${t.who}`).join('|') +
       `~${(project.archived || []).map((t) => `${t.id}:${t.title}`).join('|')}`
     panel.classList.add('drilled')
     if (this._last.project === signature) return
@@ -680,9 +682,16 @@ export class Hud {
     this.$('#btn-copy-path').disabled = !project.path
 
     const n = project.threads.length
-    const waiting = project.threads.filter((t) => t.status === 'waiting' || t.status === 'blocked').length
-    this.$('.side .threads-head').innerHTML =
-      `<span>${n} thread${n === 1 ? '' : 's'}</span>` + (waiting ? `<span class="want">${waiting} need you</span>` : '')
+    const tally = (st) => project.threads.filter((t) => t.status === st).length
+    const blocked = tally('blocked')
+    const waiting = tally('waiting')
+    const working = tally('working')
+    const summary = [
+      blocked ? `<span class="sum blocked">${blocked} blocked</span>` : '',
+      waiting ? `<span class="sum waiting">${waiting} need you</span>` : '',
+      working ? `<span class="sum working">${working} working</span>` : '',
+    ].join('')
+    this.$('.side .threads-head').innerHTML = `<span>${n} thread${n === 1 ? '' : 's'}</span>` + summary
 
     const list = this.$('.side .threads')
     // A poll rewrites these rows every time a live thread's timestamp moves. Losing your
@@ -699,8 +708,25 @@ export class Hud {
         '<i class="pip"></i>' +
         `<span class="t">${escapeHtml(t.title || 'Untitled thread')}</span>` +
         `<span class="when">${ago(t.lastActivityAt)}</span>` +
+        // Maxa World: who is on it and in what state, under the task.
+        `<span class="meta">${t.who ? `<b>${escapeHtml(t.who)}</b> · ` : ''}${escapeHtml(STATUS_LABEL[t.status] || t.status)}${t.harness ? ' · ' + escapeHtml(t.harness) : ''}</span>` +
         (t.worktree ? `<span class="wt">⑂ ${escapeHtml(t.worktree)}</span>` : '')
       b.addEventListener('click', () => this.actions.focusThread?.(t.id))
+      if (t.status === 'waiting' || t.status === 'blocked') {
+        const reply = document.createElement('span')
+        reply.className = 'reply'
+        reply.setAttribute('role', 'button')
+        reply.tabIndex = 0
+        reply.textContent = t.status === 'blocked' ? 'Open' : 'Reply'
+        reply.title = 'Open this thread in its harness and answer it'
+        const go = (e) => {
+          e.stopPropagation()
+          this.actions.replyThread?.(t.id)
+        }
+        reply.addEventListener('click', go)
+        reply.addEventListener('keydown', (e) => e.key === 'Enter' && go(e))
+        b.appendChild(reply)
+      }
       list.appendChild(b)
       // A long repo can hide the astronaut you just clicked in the world. Scrolled by hand
       // rather than with `scrollIntoView`, which walks up the ancestors and will happily
@@ -1363,7 +1389,8 @@ const TEMPLATE = `
 </aside>
 
 <div class="rail panel">
-  <button class="btn icon" id="btn-home" title="Reset the view (0)">${ICON.home}</button>
+  <button class="btn icon" id="btn-home" title="Back to the courtyard (0)">${ICON.home}</button>
+  <button class="btn icon" id="btn-world" title="Whole world (9)">${ICON.world}</button>
   <button class="btn icon" id="btn-next" title="Next bot waiting on you (N)">${ICON.next}</button>
   <div class="sep"></div>
   <button class="btn icon" id="btn-walk" title="Stroll — walk the street at eye level (W)" aria-pressed="false">${ICON.walk}</button>
@@ -1417,7 +1444,8 @@ const TEMPLATE = `
         <div class="k"><span>&nbsp;</span><kbd>⌃ or ⇧ + drag</kbd></div>
         <div class="k"><span>Zoom to cursor</span><kbd>scroll</kbd></div>
         <div class="k"><span>Move / zoom</span><kbd>arrows</kbd> <kbd>+ −</kbd></div>
-        <div class="k"><span>Reset view</span><kbd>0</kbd></div>
+        <div class="k"><span>Back to the courtyard</span><kbd>0</kbd></div>
+        <div class="k"><span>Whole world</span><kbd>9</kbd></div>
         <div class="k"><span>Orbit mode</span><kbd>O</kbd></div>
         <div class="k"><span>Next / previous planet</span><kbd>Tab</kbd> <kbd>⇧Tab</kbd></div>
         <div class="k"><span>Time of day</span><kbd>L</kbd></div>

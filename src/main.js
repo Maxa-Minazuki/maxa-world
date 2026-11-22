@@ -79,6 +79,8 @@ let selectedId = null
 /** Which zone's sidebar is open. A repo, not a thread — they outlive the threads on them. */
 let selectedProject = null
 let hoverId = null
+/** The view before the first dive into a department; Esc / Back returns to it. */
+let viewBeforeProject = null
 /** The run of B / N / stat-pill presses in progress — see `JumpRun`. */
 const jumpRun = new JumpRun()
 /** Threads just un-archived, so the next pass walks them out of the ship. */
@@ -259,7 +261,24 @@ const actions = {
     const plot = colony.plots.get(name)
     if (!plot) return
     if (rig.following) select(null, {})
+    // Remember where you were the first time you dive into a department, so Esc / Back
+    // can take you there again rather than to some fixed view.
+    if (!viewBeforeProject) viewBeforeProject = rig.snapshot()
     rig.focus(plot.middle || plot.center, { distance: 30 })
+  },
+
+  /** Maxa World: the whole town at once. */
+  worldView: () => {
+    if (rig.following) select(null, {})
+    viewBeforeProject = null
+    rig.worldView()
+    hud.setOrbit(false)
+  },
+
+  /** Answer a session that waits on you, straight from the department panel. */
+  replyThread: (id) => {
+    select(id, {})
+    actions.openThread()
   },
 
   /** The legend, and anything else that means "show me this repo". */
@@ -270,6 +289,10 @@ const actions = {
     selectedProject = null
     select(null, {})
     syncProject()
+    if (viewBeforeProject) {
+      rig.restore(viewBeforeProject)
+      viewBeforeProject = null
+    }
   },
 
   select: (id) => select(id, {}),
@@ -653,6 +676,8 @@ function syncProject() {
       worktree: thread.worktree,
       lastActivityAt: thread.lastActivityAt,
       status: statusFor(thread, now),
+      who: colony.agentFor(thread.id)?.personName || '',
+      harness: thread.harnessName || '',
     }))
     // Whoever wants something first, then most recently touched — the same order of
     // importance the badges use above their heads.
@@ -1103,7 +1128,7 @@ engine.canvas.addEventListener('pointerup', (e) => {
   // opens that repo's sidebar, and bare ground closes that too.
   if (selectedId) select(null, {})
   const plot = plotUnder(e, p)
-  if (plot) selectProject(plot.name, {})
+  if (plot) selectProject(plot.name, { fly: plot.name !== selectedProject })
   else actions.closeProject()
 })
 
@@ -1190,6 +1215,9 @@ window.addEventListener('keydown', (e) => {
     case '0':
       actions.resetView()
       hud.setOrbit(false)
+      break
+    case '9':
+      actions.worldView()
       break
     case 'Enter':
       if (selectedId) actions.openThread()

@@ -10,6 +10,8 @@ const MIN_POLAR = THREE.MathUtils.degToRad(6)
 const MAX_POLAR = THREE.MathUtils.degToRad(84)
 const MIN_DIST = 4
 const MAX_DIST = 150
+/** "The whole world" — far enough to take in the town ring and the skyline. */
+const WORLD_DISTANCE = 140
 const WORLD_LIMIT = 82
 /** Orbit mode's rate: about two minutes a revolution, slow enough to watch. */
 const ORBIT_RATE = 0.055
@@ -277,13 +279,73 @@ export class CameraRig {
   }
 
   /** Glide the view to a world point without yanking it — used when you pick an astronaut. */
-  focus(point, { distance } = {}) {
+  focus(point, { distance, duration = 0.8 } = {}) {
+    const from = this.target.clone()
+    const fromDistance = this.distance
     this.desiredTarget.copy(point)
     this.desiredTarget.y = 0
     this._clampTarget()
     if (distance) this.desiredDistance = THREE.MathUtils.clamp(distance, MIN_DIST, MAX_DIST)
     this._zoom = null
     this.idleFor = 99 // settle to isometric right away rather than after a pause
+    this._fly(from, fromDistance, duration)
+  }
+
+  /** Where the view is now, to come back to with `restore`. */
+  snapshot() {
+    return { target: this.desiredTarget.clone(), distance: this.desiredDistance }
+  }
+
+  restore(view, duration = 0.8) {
+    if (!view) return this.resetView()
+    this.focus(view.target, { distance: view.distance, duration })
+  }
+
+  /** Maxa World: pull right out to see the whole town at once. */
+  worldView() {
+    if (this.following) this.setFollow(null)
+    this.orbiting = false
+    this.strolling = false
+    this.desiredPolar = ISO_POLAR
+    this.focus(new THREE.Vector3(0, 0, 0), { distance: WORLD_DISTANCE })
+  }
+
+  /**
+   * Maxa World: a flight with a start and an end, ~0.8 s eased in and out, instead of the
+   * exponential chase the rig uses for everything else — which arrives fast and then
+   * crawls for a second. Grabbing the view cancels it.
+   */
+  _fly(from, fromDistance, duration) {
+    if (this.settings.get('reducedMotion') || duration <= 0) {
+      this._flight = null
+      return
+    }
+    this._flight = {
+      t: 0,
+      duration,
+      from,
+      to: this.desiredTarget.clone(),
+      fromDistance,
+      toDistance: this.desiredDistance,
+    }
+  }
+
+  _stepFlight(dt) {
+    const f = this._flight
+    if (!f) return
+    if (this.interacting || this.following) {
+      this._flight = null
+      return
+    }
+    f.t = Math.min(1, f.t + dt / f.duration)
+    const k = f.t < 0.5 ? 4 * f.t * f.t * f.t : 1 - Math.pow(-2 * f.t + 2, 3) / 2
+    this.target.lerpVectors(f.from, f.to, k)
+    this.desiredTarget.copy(this.target)
+    this.distance = this.desiredDistance = THREE.MathUtils.lerp(f.fromDistance, f.toDistance, k)
+    if (f.t >= 1) {
+      this.desiredTarget.copy(f.to)
+      this._flight = null
+    }
   }
 
   /** Follow translation only: orbit, zoom, and a user's pan offset remain theirs. */
@@ -350,12 +412,9 @@ export class CameraRig {
   resetView() {
     this.orbiting = false
     this.strolling = false
-    this.desiredTarget.set(0, 0, 0)
-    this.desiredDistance = 62
     this.desiredPolar = ISO_POLAR
     this.desiredAzimuth = this._nearestIso()
-    this._zoom = null
-    this.idleFor = 99
+    this.focus(new THREE.Vector3(0, 0, 0), { distance: 62 })
   }
 
   /**
@@ -458,6 +517,7 @@ export class CameraRig {
     const lambda = this.settings.get('reducedMotion') ? 40 : 9
     this.azimuth = damp(this.azimuth, this.desiredAzimuth, lambda, dt)
     this.polar = damp(this.polar, this.desiredPolar, lambda, dt)
+    this._stepFlight(dt)
     this.distance = damp(this.distance, this.desiredDistance, 12, dt)
     if (!this.interacting) {
       this.target.x = damp(this.target.x, this.desiredTarget.x, lambda, dt)
