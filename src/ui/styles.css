@@ -4,15 +4,16 @@
    colony's state. */
 
 :root {
-  --bg: #0a0b0f;
-  --panel: rgba(16, 17, 22, 0.82);
-  --panel-solid: #14151b;
+  --bg: #0d0a12;
+  --panel: rgba(22, 17, 26, 0.82);
+  --panel-solid: #19141d;
   --line: rgba(255, 255, 255, 0.09);
   --line-strong: rgba(255, 255, 255, 0.16);
   --text: #f2f0ec;
   --muted: #9b9aa3;
   --dim: #6f6e78;
-  --accent: #c96442;
+  /* Maxa World: sakura pink. */
+  --accent: #ee7fa8;
   --green: #4f9a63;
   --blue: #4f7ec9;
   --amber: #c9a24f;
@@ -1501,7 +1502,9 @@ kbd {
   inset: 0;
   display: grid;
   place-items: center;
-  background: var(--bg);
+  overflow: hidden;
+  /* Maxa World: dusk over Tokyo, sliding into sakura pink. */
+  background: linear-gradient(180deg, #120d24 0%, #2c1d40 45%, #6b3a5e 78%, #f0a3c0 100%);
   z-index: 50;
   transition: opacity 500ms ease;
 }
@@ -1517,7 +1520,7 @@ kbd {
 
 .boot h1 {
   margin: 0 0 6px;
-  font-size: 19px;
+  font-size: 30px;
   font-weight: 650;
   letter-spacing: -0.01em;
 }
@@ -1748,4 +1751,27 @@ kbd {
   color: #ffd6e4;
   font-weight: 650;
   font-variant-numeric: tabular-nums;
+}
+
+/* Maxa World's welcome: a Japanese subtitle and petals drifting down behind it. */
+.boot .jp {
+  margin: 0 0 14px;
+  color: #ffd6e4;
+  font-size: 14px;
+  letter-spacing: 0.3em;
+}
+.boot .petal {
+  position: absolute;
+  top: -20px;
+  width: 12px;
+  height: 9px;
+  border-radius: 12px 0 12px 0;
+  background: #ffc2d8;
+  opacity: 0.85;
+  animation: petal-fall linear infinite;
+}
+@keyframes petal-fall {
+  0% { transform: translate(0, 0) rotate(0deg); }
+  50% { transform: translate(40px, 55vh) rotate(200deg); }
+  100% { transform: translate(-20px, 110vh) rotate(420deg); }
 }

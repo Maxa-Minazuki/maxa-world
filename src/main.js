@@ -46,8 +46,10 @@ const app = document.getElementById('app')
 
 app.insertAdjacentHTML(
   'beforeend',
-  `<div class="boot"><div class="inner">
+  `<div class="boot">${Array.from({ length: 18 }, (_, i) =>
+    `<i class="petal" style="left:${(i * 53) % 100}%;animation-duration:${6 + (i % 5)}s;animation-delay:-${(i * 0.7) % 6}s"></i>`).join('')}<div class="inner">
      <h1>Maxa World</h1>
+     <p class="jp">東京の春へようこそ</p>
      <p>Scanning for agent threads…</p>
      <div class="bar"><i></i></div>
    </div></div>`
