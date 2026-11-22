@@ -1,27 +1,29 @@
 {
-  "name": "bot-crossing",
+  "name": "maxa-world",
   "version": "1.0.0",
   "private": true,
   "type": "module",
-  "description": "A 3D colony sim where every coding-agent thread on your machine is a little astronaut building something.",
+  "description": "Maxa World: an anime sakura town where every coding-agent session on your machine is a classmate at work. A fork of Bot Crossing.",
   "license": "MIT",
-  "author": "Jarren Rocks",
-  "homepage": "https://botcrossing.com",
+  "author": "Maxa-Minazuki (fork of Bot Crossing by Jarren Rocks)",
+  "homepage": "https://github.com/Maxa-Minazuki/maxa-world",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/jarrenrocks/bot-crossing.git"
+    "url": "git+https://github.com/Maxa-Minazuki/maxa-world.git"
   },
   "bugs": {
-    "url": "https://github.com/jarrenrocks/bot-crossing/issues"
+    "url": "https://github.com/Maxa-Minazuki/maxa-world/issues"
   },
   "keywords": [
     "claude-code",
     "coding-agent",
     "three.js",
     "webgl",
-    "colony-sim",
     "developer-tools",
-    "visualization"
+    "visualization",
+    "sakura",
+    "anime",
+    "ai-agents"
   ],
   "engines": {
     "node": ">=22.13"
