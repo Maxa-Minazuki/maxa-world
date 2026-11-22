@@ -210,6 +210,8 @@ export class Colony {
     // everything is hidden must not quietly put them back on screen.
     this.uiVisible = true
     this.hoveredPlot = null
+    /** Semantic zoom: 0..1 weights for the far and near bands, mid is what is left. */
+    this.zoom = { distance: 62, far: 0, near: 0 }
     this.activePlots = new Set()
     this._dustTint = new THREE.Color(this.planet.ground.high)
     this._c = new THREE.Color()
@@ -705,9 +707,10 @@ export class Colony {
     for (const [name, plot] of this.plots) {
       if (wanted.get(name) === plot.signature) continue
       this.plotGroup.remove(plot.group)
-      if (plot.label) {
-        this.labelGroup.remove(plot.label)
-        plot.label.userData.dispose?.()
+      for (const label of [plot.label, plot.nameLabel]) {
+        if (!label) continue
+        this.labelGroup.remove(label)
+        label.userData.dispose?.()
       }
       this.usedAccents.delete(plot.accent)
       plot.dispose()
@@ -1054,6 +1057,7 @@ export class Colony {
     if (!plot) return
     plot.group.position.y = dy
     if (plot.label) plot.label.position.y = LABEL_Y + dy
+    if (plot.nameLabel) plot.nameLabel.position.y = LABEL_Y + dy
     const faded = dy > 0
     plot.group.traverse((o) => {
       if (!o.isMesh) return
@@ -1093,6 +1097,12 @@ export class Colony {
     }
     plot.label = label
     this.labelGroup.add(label)
+    if (!plot.nameLabel) {
+      const name = createLabel(plot.name, plot.accent, 4)
+      name.position.copy(label.position)
+      plot.nameLabel = name
+      this.labelGroup.add(name)
+    }
   }
 
   /**
@@ -1101,17 +1111,76 @@ export class Colony {
    */
   _updateLabels(dt) {
     const show = this.uiVisible && this.settings.get('showLabels')
+    const { far } = this.zoom
+    // Maxa World, semantic zoom. Mid distance: the full plate ("Bilim al · 1 need you · 2
+    // working"). Far: the full plates give way to name-only ones, and a quiet department's
+    // name dims — the colours, the beacons and the urgent badges carry the picture. Close:
+    // plates step aside for the classmates (and their hover tooltips).
+    const plates = []
     for (const plot of this.plotOrder) {
-      const label = plot.label
-      if (!label) continue
-      let wanted = !show ? 0 : this.activePlots.has(plot.id) || this.hoveredPlot === plot ? 1 : 0.55
+      if (!plot.label) continue
+      const c = plot.counts || {}
+      const hovered = this.hoveredPlot === plot
+      const priority = (c.blocked ? 4 : c.waiting ? 3 : 0) + (hovered ? 2.5 : 0) + (c.working ? 1 : 0)
+      let wanted = !show ? 0 : this.activePlots.has(plot.id) || hovered ? 1 : 0.55
+      if (!hovered && priority < 3) wanted *= 1 - far * 0.45
+      // Close in, the room you are looking at is the point; plates other than the one under
+      // the cursor all but go.
+      if (!hovered) wanted *= 1 - this.zoom.near * 0.85
       // Leaning in close is looking at the classmates, not the map: a plate a few metres from
       // the lens would fill half the screen, so it gets out of the way.
-      const near = this.camera.position.distanceTo(label.position)
+      const near = this.camera.position.distanceTo(plot.label.position)
       wanted *= THREE.MathUtils.smoothstep(near, 9, 17)
-      const next = THREE.MathUtils.damp(label.material.opacity, wanted, 9, dt)
-      label.material.opacity = next
-      label.visible = next > 0.01
+      plates.push({ plot, priority, wanted, full: wanted * (1 - far), name: wanted * far })
+    }
+    this._resolveOverlaps(plates)
+    for (const p of plates) {
+      fadeTo(p.plot.label, p.full, dt)
+      if (p.plot.nameLabel) fadeTo(p.plot.nameLabel, p.name, dt)
+    }
+  }
+
+  /** How far out the camera is, as weights for the three zoom bands. */
+  _updateZoom(focus) {
+    const d = focus ? this.camera.position.distanceTo(focus) : 62
+    this.zoom.distance = d
+    this.zoom.far = THREE.MathUtils.smoothstep(d, 78, 96)
+    this.zoom.near = 1 - THREE.MathUtils.smoothstep(d, 20, 30)
+  }
+
+  /**
+   * Two plates over each other read as neither. Most urgent first (blocked, then need-you,
+   * then the one under the cursor, then busy), each plate claims its rectangle on screen and
+   * any later one that would land on a claimed rectangle stays hidden.
+   */
+  _resolveOverlaps(plates) {
+    const cam = this.camera
+    const h = innerHeight
+    const w = innerWidth
+    const k = h / (2 * Math.tan(THREE.MathUtils.degToRad(cam.fov) / 2))
+    const v = this._overlapV || (this._overlapV = new THREE.Vector3())
+    const taken = []
+    plates.sort((a, b) => b.priority - a.priority)
+    for (const p of plates) {
+      if (p.wanted < 0.02) continue
+      const label = p.full >= p.name ? p.plot.label : p.plot.nameLabel || p.plot.label
+      const geo = label.geometry.parameters
+      bendPoint(v.copy(label.position)).applyMatrix4(cam.matrixWorldInverse)
+      const dist = -v.z
+      if (dist <= 0) continue
+      // The plate's own vertex shader sizes it by distance; mirror it to get pixels.
+      const scale = (0.55 + dist * 0.03) * (k / dist)
+      const pw = geo.width * scale
+      const ph = geo.height * scale
+      v.applyMatrix4(cam.projectionMatrix)
+      const x = (v.x * 0.5 + 0.5) * w
+      const y = (0.5 - v.y * 0.5) * h
+      const r = { x0: x - pw / 2, x1: x + pw / 2, y0: y - ph / 2, y1: y + ph / 2 }
+      if (taken.some((t) => r.x0 < t.x1 && r.x1 > t.x0 && r.y0 < t.y1 && r.y1 > t.y0)) {
+        p.full = p.name = 0
+        continue
+      }
+      taken.push(r)
     }
   }
 
@@ -1174,6 +1243,7 @@ export class Colony {
 
   update(dt, elapsed, focus) {
     if (focus) this.sky.setFocus(focus)
+    this._updateZoom(focus)
     const cycled = this.sky.update(dt, elapsed, this.camera)
     if (cycled) this.settings.values.timeOfDay = this.sky.time
 
@@ -1236,8 +1306,10 @@ export class Colony {
   }
 
   _badgeFor(agent) {
-    if (agent.state === 'spawning') return BADGE.spawning
-    if (agent.state === 'leaving') return BADGE.leaving
+    // Maxa World: arriving and leaving are just walking; no bubble for either.
+    if (agent.state === 'spawning' || agent.state === 'leaving') return BADGE.none
+    // From far away only what wants you is worth a symbol; "done" waits until you lean in.
+    if (this.zoom.far > 0.5 && agent.status === 'celebrating') return BADGE.none
     // A badge belongs to the *thread*, not to the spot: an astronaut that has to walk —
     // shoved off its mark by a neighbour, re-routed round a new building — is still the one
     // waiting on you, and the symbol that says so must not blink out for the trip.
@@ -1455,6 +1527,12 @@ export class Colony {
     disposeTree(this.labelGroup)
     this.scene.remove(this.worldGroup, this.plotGroup, this.labelGroup)
   }
+}
+
+function fadeTo(label, wanted, dt) {
+  const next = THREE.MathUtils.damp(label.material.opacity, wanted, 9, dt)
+  label.material.opacity = next
+  label.visible = next > 0.01
 }
 
 function disposeTree(root) {
