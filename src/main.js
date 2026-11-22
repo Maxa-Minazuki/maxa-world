@@ -700,10 +700,54 @@ function ndc(e) {
   }
 }
 
+/**
+ * Maxa World: who this is, what state they are in and what they are on, next to the cursor —
+ * the three things the bubble over a head used to try (and fail) to say from far away.
+ */
+const agentTip = document.createElement('div')
+agentTip.className = 'agent-tip'
+agentTip.hidden = true
+agentTip.setAttribute('role', 'tooltip')
+document.body.appendChild(agentTip)
+let agentTipId = null
+let agentTipStatus = null
+function showAgentTip(agent, x = 0, y = 0) {
+  if (!agent) {
+    agentTip.hidden = true
+    agentTipId = null
+    return
+  }
+  const thread = agent.thread || {}
+  if (agentTipId !== agent.id || agentTipStatus !== agent.status) {
+    agentTipId = agent.id
+    agentTipStatus = agent.status
+    agentTip.dataset.status = agent.status
+    agentTip.innerHTML = ''
+    const name = document.createElement('b')
+    name.textContent = agent.personName || 'Agent'
+    const status = document.createElement('span')
+    status.className = 'st'
+    status.textContent = STATUS_LABEL[agent.status] || agent.status
+    const task = document.createElement('span')
+    task.className = 'task'
+    task.textContent = thread.title || 'Untitled thread'
+    const where = document.createElement('span')
+    where.className = 'where'
+    where.textContent = [thread.project, thread.harnessName].filter(Boolean).join(' · ')
+    agentTip.append(name, status, task, where)
+  }
+  agentTip.hidden = false
+  // Keep it on screen: flip to the left of the cursor near the right edge.
+  const w = agentTip.offsetWidth || 240
+  const left = x + 16 + w > innerWidth - 8 ? x - 16 - w : x + 16
+  agentTip.style.transform = `translate(${Math.max(8, left)}px, ${Math.max(8, y + 14)}px)`
+}
+
 engine.canvas.addEventListener('pointermove', (e) => {
   // Mid-drag the cursor is the grab hand and nothing else: running a pick every move event
   // while the world is being dragged would flicker the hover ring across the whole colony.
   if (rig.interacting) {
+    showAgentTip(null)
     engine.canvas.style.cursor = rig._mode === 'orbit' ? 'move' : 'grabbing'
     return
   }
@@ -716,6 +760,7 @@ engine.canvas.addEventListener('pointermove', (e) => {
   const agent = colony.pick(p.x, p.y, p.aspect)
   hoverId = agent?.id ?? null
   colony.astronauts.setHover(agent)
+  showAgentTip(agent, e.clientX, e.clientY)
   // Pointing at a quiet plot is what makes its name appear.
   const plot = plotUnder(e, p)
   colony.setHoveredPlot(plot)
@@ -1063,6 +1108,7 @@ engine.canvas.addEventListener('pointerup', (e) => {
 })
 
 engine.canvas.addEventListener('pointerleave', () => {
+  showAgentTip(null)
   hoverId = null
   colony.astronauts.setHover(null)
   colony.setHoveredPlot(null)

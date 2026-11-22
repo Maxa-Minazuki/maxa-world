@@ -118,12 +118,14 @@ export function statusFor(thread, now = Date.now()) {
 const BADGE_FOR = {
   waiting: BADGE.waiting,
   blocked: BADGE.blocked,
-  working: BADGE.working,
+  // Maxa World: somebody typing at a desk already says "working"; a bubble over every busy
+  // head was the noise over the whole office. Only what wants you, and what is done, shows.
+  working: BADGE.none,
   celebrating: BADGE.done,
   sleeping: BADGE.none,
   idle: BADGE.none,
-  spawning: BADGE.spawning,
-  leaving: BADGE.leaving,
+  spawning: BADGE.none,
+  leaving: BADGE.none,
 }
 
 /** Transcript size → how finished the building looks. Log scale: threads grow fast early. */
