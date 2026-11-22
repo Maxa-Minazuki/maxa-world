@@ -88,6 +88,9 @@ export const STATUS_LABEL = {
  * So an error goes quiet on the same clock as everything else. The flag is untouched, only the
  * alarm decays, and a thread that failed on Friday afternoon is still red on Monday morning.
  */
+/** Department plates float above the rooftops, clear of the badges over the crew. */
+const LABEL_Y = 4.6
+
 const isAlarming = (thread, now = Date.now()) =>
   Boolean(thread.hasError) && now - thread.lastActivityAt <= STALE_MS
 
@@ -572,10 +575,12 @@ export class Colony {
         slotOf.set(thread.id, slot)
       }
 
+      const counts = { working: 0, waiting: 0, blocked: 0 }
       list.forEach((thread) => {
         const i = slotOf.get(thread.id)
         const status = statusFor(thread, now)
         if (stats[status] !== undefined) stats[status]++
+        if (counts[status] !== undefined) counts[status]++
         if (status === 'waiting' || status === 'blocked') urgent.add(plot.id)
         if (status === 'waiting' || status === 'blocked' || status === 'working') active.add(plot.id)
         stats.agents++
@@ -595,6 +600,7 @@ export class Colony {
           known: knownIds.has(thread.id),
         })
       })
+      this._syncLabel(plot, counts)
     }
 
     // Anything that dropped out of the scan — archived, or a transcript that vanished —
@@ -660,10 +666,7 @@ export class Colony {
       this.plots.set(name, plot)
       this.plotGroup.add(plot.group)
 
-      const label = createLabel(name, accent)
-      label.position.set(plot.labelAnchor.x, 3.2, plot.labelAnchor.z)
-      plot.label = label
-      this.labelGroup.add(label)
+      this._syncLabel(plot, { working: 0, waiting: 0, blocked: 0 })
     })
 
     this.plotOrder = [...this.plots.values()]
@@ -978,7 +981,7 @@ export class Colony {
     const plot = this.plots.get(name)
     if (!plot) return
     plot.group.position.y = dy
-    if (plot.label) plot.label.position.y = 3.2 + dy
+    if (plot.label) plot.label.position.y = LABEL_Y + dy
     const faded = dy > 0
     plot.group.traverse((o) => {
       if (!o.isMesh) return
@@ -991,15 +994,43 @@ export class Colony {
   }
 
   /**
-   * Names fade in for the plots that have something going on, and for whichever one you are
-   * pointing at. Everywhere else the colony stays unlabelled.
+   * Maxa World's department plate, QuillHQ-style: the zone's name and what its classmates
+   * are up to — "2 working · 1 blocked", or "quiet". Redrawn only when that line changes,
+   * and handed the old plate's fade so a status change never blinks the name.
+   */
+  _syncLabel(plot, counts) {
+    const parts = []
+    if (counts.blocked) parts.push(`${counts.blocked} blocked`)
+    if (counts.waiting) parts.push(`${counts.waiting} need you`)
+    if (counts.working) parts.push(`${counts.working} working`)
+    const line = parts.join(' · ') || 'quiet'
+    const tone = counts.blocked ? '#ff7a6b' : counts.waiting ? '#ffc861' : counts.working ? '#6fe39a' : '#9aa3b5'
+    const key = `${plot.name}|${line}`
+    if (plot.labelKey === key) return
+    plot.labelKey = key
+    const old = plot.label
+    const label = createLabel(plot.name, plot.accent, 4, { line, tone })
+    label.position.set(plot.labelAnchor.x, old ? old.position.y : LABEL_Y, plot.labelAnchor.z)
+    if (old) {
+      label.material.opacity = old.material.opacity
+      label.visible = old.visible
+      this.labelGroup.remove(old)
+      old.userData.dispose?.()
+    }
+    plot.label = label
+    this.labelGroup.add(label)
+  }
+
+  /**
+   * Department plates stay up wherever a zone has anything going on, and for whichever one
+   * you are pointing at. Quiet zones keep theirs at half strength rather than hiding them.
    */
   _updateLabels(dt) {
     const show = this.uiVisible && this.settings.get('showLabels')
     for (const plot of this.plotOrder) {
       const label = plot.label
       if (!label) continue
-      const wanted = show && (this.activePlots.has(plot.id) || this.hoveredPlot === plot) ? 1 : 0
+      const wanted = !show ? 0 : this.activePlots.has(plot.id) || this.hoveredPlot === plot ? 1 : 0.55
       const next = THREE.MathUtils.damp(label.material.opacity, wanted, 9, dt)
       label.material.opacity = next
       label.visible = next > 0.01

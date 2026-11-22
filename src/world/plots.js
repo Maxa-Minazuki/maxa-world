@@ -680,49 +680,58 @@ export class Plot {
  * shader, so they stay upright and legible from any camera angle without a per-frame
  * lookAt on the CPU.
  */
-export function createLabel(text, accent, pixelRatio = 4) {
-  const fontSize = 34
-  const font = `500 ${fontSize}px ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif`
-  const dot = 9
-  const gap = 10
-  const pad = 14
+export function createLabel(text, accent, pixelRatio = 4, status = null) {
+  // Maxa World draws a department plate: a dark pill holding the zone's accent dot, its name,
+  // and — when `status` is given — a dot and a line of what its classmates are doing.
+  const fontSize = 32
+  const font = `600 ${fontSize}px ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif`
+  const small = `500 ${Math.round(fontSize * 0.8)}px ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif`
+  const dot = 10
+  const gap = 12
+  const pad = 18
 
   const measure = document.createElement('canvas').getContext('2d')
   measure.font = font
   const textWidth = Math.ceil(measure.measureText(text).width)
+  measure.font = small
+  const lineWidth = status ? Math.ceil(measure.measureText(status.line).width) + dot + gap * 2 : 0
 
   const canvas = document.createElement('canvas')
-  const w = textWidth + dot + gap + pad * 2
-  const h = fontSize + pad * 2
+  const w = pad + dot + gap + textWidth + lineWidth + pad
+  const h = fontSize + pad * 1.6
   canvas.width = Math.ceil(w * pixelRatio)
   canvas.height = Math.ceil(h * pixelRatio)
   const c = canvas.getContext('2d')
   c.scale(pixelRatio, pixelRatio)
 
-  // No plate and no outline — legibility comes from a soft dark halo behind the glyphs,
-  // which sits on grass, regolith or rust equally well and disappears the moment you stop
-  // reading it. A small accent dot is all that ties the name to its zone.
-  c.font = font
-  c.textAlign = 'left'
-  c.textBaseline = 'middle'
-  const textX = pad + dot + gap
-  const midY = h / 2
-
-  c.shadowColor = 'rgba(0,0,0,0.85)'
-  c.shadowBlur = 9
-  c.fillStyle = 'rgba(0,0,0,0.9)'
-  for (let i = 0; i < 3; i++) c.fillText(text, textX, midY) // build the halo up in passes
+  const r = h / 2
+  c.fillStyle = 'rgba(18, 20, 30, 0.78)'
   c.beginPath()
-  c.arc(pad + dot / 2, midY, dot / 2, 0, Math.PI * 2)
+  c.roundRect(1, 1, w - 2, h - 2, r)
   c.fill()
+  c.strokeStyle = 'rgba(255, 255, 255, 0.14)'
+  c.lineWidth = 2
+  c.stroke()
 
-  c.shadowBlur = 0
+  const midY = h / 2
+  c.textBaseline = 'middle'
   c.fillStyle = '#' + new THREE.Color(accent).getHexString()
   c.beginPath()
   c.arc(pad + dot / 2, midY, dot / 2, 0, Math.PI * 2)
   c.fill()
-  c.fillStyle = '#f4f2ee'
-  c.fillText(text, textX, midY)
+  c.font = font
+  c.fillStyle = '#f6f3ee'
+  c.fillText(text, pad + dot + gap, midY + 1)
+  if (status) {
+    const x = pad + dot + gap + textWidth + gap * 1.5
+    c.fillStyle = status.tone
+    c.beginPath()
+    c.arc(x + dot / 2, midY, dot / 2.4, 0, Math.PI * 2)
+    c.fill()
+    c.font = small
+    c.fillStyle = status.tone === '#9aa3b5' ? '#aeb5c4' : '#e9ecf2'
+    c.fillText(status.line, x + dot + gap * 0.6, midY + 1)
+  }
 
   const texture = new THREE.CanvasTexture(canvas)
   texture.colorSpace = THREE.SRGBColorSpace
@@ -734,7 +743,7 @@ export function createLabel(text, accent, pixelRatio = 4) {
   texture.generateMipmaps = true
   texture.anisotropy = 8
 
-  const height = 0.56
+  const height = 0.62
   const geo = new THREE.PlaneGeometry(height * (w / h), height)
   const mat = new THREE.MeshBasicMaterial({
     map: texture,

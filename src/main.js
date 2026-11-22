@@ -15,6 +15,7 @@ import { CURVE_FULL, bendPoint, installWorldCurve, setCurveView } from './core/c
 import { Ambience } from './audio/ambience.js'
 import { shorelinePoints } from './world/planet.js'
 import { shipPosition } from './world/plots.js'
+import { demoThreads, isDemo } from './game/demo.js'
 import {
   fetchThreads,
   fetchState,
@@ -39,6 +40,8 @@ import { canGrab } from './agents/carry.js'
  */
 
 const POLL_MS = 15000
+// `?demo`: a made-up class instead of this machine's threads — see game/demo.js.
+const DEMO = isDemo()
 const app = document.getElementById('app')
 
 app.insertAdjacentHTML(
@@ -1309,7 +1312,7 @@ async function poll() {
   if (polling) return
   polling = true
   try {
-    const res = await fetchThreads()
+    const res = DEMO ? { threads: demoThreads() } : await fetchThreads()
     applyThreads(res.threads || [])
     hud.removeBoot()
   } catch (err) {
@@ -1368,7 +1371,7 @@ async function boot() {
   if (!kitError) colony.onAssetsReady()
 
   await poll()
-  setInterval(poll, POLL_MS)
+  setInterval(poll, DEMO ? 3000 : POLL_MS)
   window.addEventListener('focus', poll)
   // A tab that was hidden for an hour should catch up the moment it comes back.
   document.addEventListener('visibilitychange', () => {
