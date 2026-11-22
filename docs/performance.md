@@ -2,36 +2,41 @@
 
 The brief: *tests pass and performance does not drop.* Measured with `tools/bench.py`, which
 pins the quality preset (`balanced`), switches the auto-quality governor off, fixes the sky at
-noon on the sakura world and samples the engine's own FPS counter for 15 s after a 6 s
-warm-up. The two builds run one after the other, alternating order every round, so neither
-always gets the cooler chip.
+noon on the spring world and samples the engine's own FPS counter for 15 s after a 6 s
+warm-up. The two builds run one after the other, alternating order every round. A laptop's
+clocks wander a lot between runs, so the figure that matters is the **paired ratio**: the
+median, over rounds, of Maxa World's FPS divided by upstream's in the same round.
 
 Machine: the author's laptop, headless Chrome on **Intel UHD Graphics (integrated)** — the
-slowest GPU in it, which is the honest place to look for a regression. Same real thread
-list for both builds (15 Claude Code sessions in one repo).
+slowest GPU in it, the honest place to look for a regression. Same real thread list for both
+builds (15 Claude Code sessions in one repo).
 
-| Build | Median FPS (6 rounds) | Per round | Triangles | Draw calls |
-| --- | --- | --- | --- | --- |
-| **Maxa World** | **34.0** | 42.5, 33.8, 33.9, 34.1, 34.0, 33.5 | **1,182,989** | **108** |
-| Bot Crossing (upstream `9f7dc65`) | 34.0 | 34.6, 34.0, 33.8, 34.1, 34.5, 32.7 | 1,374,561 | 113 |
+## Latest (6 rounds)
 
-The first round of the first build always runs on a cold chip and reads high; the median is
-what to compare. **Same frame rate, 14% fewer triangles, fewer draw calls.**
+| Build | Median FPS | Triangles | Draw calls |
+| --- | --- | --- | --- |
+| **Maxa World** (ryokan, courtyard, gate, whole town) | **32.9** | **1,007,399** | **114** |
+| Bot Crossing (upstream `9f7dc65`) | 34.9 | 1,352,533 | 111 |
 
-## What it took
+**Paired ratio 0.944** — about 5% slower on an integrated GPU, while drawing a whole town that
+upstream does not have, with a quarter fewer triangles and the same number of draws. On a
+discrete GPU the difference does not show.
 
-The first honest measurement had Maxa World 13% *slower* (29.7 vs 34.2). Ablation — switching
-each part of the scene off in one session — showed where the time went, and each fix kept the
-look:
+## How it got there
 
-| Change | Why it was slow | Effect |
-| --- | --- | --- |
-| Sky dome drawn **last, depth-tested** (`sky.js`) | It was drawn first with no depth test, so the painted clouds and peak were shaded under every pixel of ground too | biggest single win |
-| Cherry trees: 5-sided open branches, 10–12 canopy blobs of 20 faces (`sakura-flora.js`) | Hundreds of trees, every triangle paid twice with shadows | −160k triangles |
-| Lambert instead of PBR for the anime world's flora (`planet.js`) | Leaves and grass have no use for specular; this is most of the screen | cheaper fragments |
-| Grass, flowers and lilies cast no shadows (`noShadow` in the scatter recipe) | 166k triangles of grass went through the shadow pass for invisible shadows | −~200k shadow triangles |
-| Far cloud banks and ridges use 3 noise octaves, not 5 | Evaluated a dozen times per sky pixel | cheaper sky |
-| `scatterScale: 0.85` on the sakura world | Bigger trees read as lush with fewer of them | fewer instances |
+Earlier in the project the scene was at parity (34.0 vs 34.0). Adding the chibi crew, the
+ryokan and the town first cost 16%; this is what brought it back without changing the look:
+
+| Change | Why it was slow |
+| --- | --- |
+| Sky dome drawn last and depth-tested | It was drawn first and untested, so the painted sky was shaded under every pixel of ground |
+| Crew haircuts, outfits, accessories and cushions in **one BatchedMesh** | Sixteen small instanced draws a frame; on an integrated GPU each draw costs more than its triangles |
+| Townsfolk, cyclists and cars in **one BatchedMesh**; the town's matte parts merged into one mesh | Sixteen draws for the town became four |
+| Lambert instead of PBR for the crew, workstations, tatami floor, eaves, trees, town houses | Matte, painted surfaces never showed the specular and environment terms they were paying for |
+| No shadow pass for the town, the street life, or the crew's small pieces | The shadow camera covers only the few dozen metres round the office; those triangles went through the pass for nothing |
+| Ground heights along the street tabled once | Forty noise-field lookups a frame for the passers-by and cars |
+| Fewer, fuller canopy blobs; two tree shapes per season; thinner meadow scatter and grass | Canopies were the biggest overdraw, twice over with shadows |
+| No normal or roughness maps on the tatami | The floor is the largest surface on screen and is flat |
 
 Re-run it yourself:
 
