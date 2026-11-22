@@ -1275,8 +1275,13 @@ function applyThreads(list) {
       accent: plot.accent,
       count: list.filter((t) => !t.archived && !archivedSet.has(t.id) && t.project === plot.name).length,
       urgent: colony.urgentPlots?.has(plot.id) ?? false,
+      blocked: plot.counts?.blocked || 0,
+      waiting: plot.counts?.waiting || 0,
+      working: plot.counts?.working || 0,
     }))
-    .sort((a, b) => b.count - a.count)
+    // Most urgent first: anything blocked, then anything waiting on you, then anything at
+    // work — and only then by size.
+    .sort((a, b) => b.blocked - a.blocked || b.waiting - a.waiting || b.working - a.working || b.count - a.count)
 
   // Keep the card honest if the thread it is showing changed underneath it.
   if (selectedId) {

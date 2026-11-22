@@ -1072,6 +1072,8 @@ export class Colony {
     if (counts.working) parts.push(`${counts.working} working`)
     const line = parts.join(' · ') || 'quiet'
     const tone = counts.blocked ? '#ff7a6b' : counts.waiting ? '#ffc861' : counts.working ? '#6fe39a' : '#9aa3b5'
+    // Kept on the plot for the sidebar, which lists departments by how urgent they are.
+    plot.counts = counts
     const key = `${plot.name}|${line}`
     if (plot.labelKey === key) return
     plot.labelKey = key

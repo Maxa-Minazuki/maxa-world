@@ -1739,12 +1739,23 @@ kbd {
 }
 .bot-crossing-canvas { cursor: grab; }
 
-/* Maxa World: Tokyo's wall clock beside the name. */
+/* Maxa World: the name, with Tokyo's wall clock on a line of its own under it, so neither is
+   ever cut off by the buttons beside them. */
+.side .brand-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  line-height: 1.15;
+}
+.side .brand-text .name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
 .side .tokyo {
-  font-size: 12px;
+  font-size: 11px;
+  font-weight: 500;
   color: var(--muted, #9aa0ac);
   white-space: nowrap;
-  margin-right: 6px;
   letter-spacing: 0.02em;
 }
 .side .tokyo b {
@@ -1774,4 +1785,21 @@ kbd {
   0% { transform: translate(0, 0) rotate(0deg); }
   50% { transform: translate(40px, 55vh) rotate(200deg); }
   100% { transform: translate(-20px, 110vh) rotate(420deg); }
+}
+
+/* Maxa World: status chips sit on a grid that wraps instead of running off the panel's edge. */
+.stats {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(126px, 1fr));
+}
+.stat {
+  min-width: 0;
+  justify-content: flex-start;
+}
+.stat .lbl {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.stat[hidden] {
+  display: none;
 }

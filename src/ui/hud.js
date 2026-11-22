@@ -514,6 +514,8 @@ export class Hud {
       this._last['stat:' + def.key] = n
       el.querySelector('.n').textContent = String(n)
       el.dataset.empty = String(n === 0)
+      // Nothing shipped is not news: the chip only appears once something has.
+      if (def.key === 'celebrating') el.hidden = n === 0
     }
   }
 
@@ -1315,8 +1317,7 @@ const TEMPLATE = `
 <aside class="side panel">
   <div class="grab"></div>
   <header class="brandbar">
-    <div class="brand"><i class="dot"></i>Maxa World</div>
-    <div class="tokyo" title="The time in Tokyo — the sky follows it">東京 <b>--:--</b></div>
+    <div class="brand"><i class="dot"></i><span class="brand-text"><span class="name">Maxa World</span><span class="tokyo" title="The time in Tokyo — the sky follows it">東京 <b>--:--</b></span></span></div>
     <button class="btn icon ghost" id="btn-shot" title="Screenshot (P)">${ICON.camera}</button>
     <button class="btn icon ghost" id="btn-help" title="Help (?)">${ICON.help}</button>
     <button class="btn icon ghost" id="btn-hide" title="Hide all UI (H)">${ICON.eye}</button>
