@@ -2,13 +2,17 @@ import { reflectionUniforms, withLocalReflections } from '../world/reflections.j
 import * as THREE from 'three'
 import * as BufferGeometryUtils from 'three/addons/utils/BufferGeometryUtils.js'
 import { FACE, FACE_LOOPS } from './faces.js'
-import { FacePack, MOODS, MAX_PEOPLE, moodForFrame } from './face-pack.js'
+import {
+  FaceSheet, EXPRESSIONS, EYE_STYLES, expressionForFrame, profileFor, chibiMaterial,
+  headGeometry, faceGeometry, hairGeometries, outfitGeometries, accessoryGeometries,
+  OUTFITS, ACCESSORIES, ACCESSORY_BONE,
+} from './chibi.js'
 import { animateFace } from './face-animation.js'
 import { attachMatrixAt, decorateSkinned, frameFor } from './crew.js'
 import { bendPoint, withCurve } from '../core/curve.js'
 import { Props, CHECK_LEN, CHECK_EVERY, pickProp } from './props.js'
 import { projectHitPoint, bodyHitDistance } from './picking.js'
-import { helmetGeometry, visorGeometry, screenGeometry } from './model.js'
+import { visorGeometry } from './model.js'
 import { CARRY_LIFT, grab, carryTo, followCarry, release, homeRunFactor, isAirborne, startFall, fallStep, FLAIL_RATE, stepCarryPose } from './carry.js'
 
 /**
@@ -104,6 +108,10 @@ const PATH_BUDGET = 6
  * own units so the helmet does not have to be re-tuned when this moves.
  */
 const CREW_SCALE = 0.56
+/** Chibi proportions: the head is drawn this much bigger than the old helmet. */
+const CHIBI_HEAD = 1.12
+/** Worn parts that are counted per kind rather than drawn once per agent. */
+const CHIBI_PART = /^(hair|outfit|acc)\d+$/
 
 /**
  * Where the worn parts sit relative to the bone they hang off, in the mannequin's own
@@ -134,6 +142,9 @@ const P = {
   gripRz: Math.PI,
   // The laptop, in the chest's own frame: out in front at about waist height.
   laptopY: -0.32,
+  // Outfits, in the chest's own frame.
+  outfitY: -0.12,
+  outfitZ: 0.0,
   laptopZ: 0.62,
   laptopRx: 0.05,
 }
@@ -161,12 +172,10 @@ export class Astronauts {
     scene.add(this.group)
 
     this.reflectionUniforms = reflectionUniforms()
-    // Maxa World: faces are the class's own — a photo (or drawn portrait) per person, one
-    // column per mood. See face-pack.js. Agents pick their person up lazily, so a manifest
-    // that arrives after the first roster just re-deals them.
-    this.facePack = new FacePack()
-    this.faceTexture = this.facePack.texture
-    this.facePack.load(import.meta.env?.BASE_URL || '/')
+    // Maxa World: chibi faces painted from one sheet — a row per eye style, a column per
+    // expression. See chibi.js.
+    this.faceSheet = new FaceSheet()
+    this.faceTexture = this.faceSheet.texture
     this._buildMeshes(Math.max(64, settings.get('maxAgents')))
 
     // Reusable scratch — allocating inside the frame loop is what makes GC hitch.
@@ -210,9 +219,9 @@ export class Astronauts {
     // rig is ever scaled again.
     const R = P.helmetR
 
-    // Helmet shell.
-    const helmetGeo = helmetGeometry(R)
-    parts.helmet = this._mesh(helmetGeo, suit(0.34, { vertexColors: true, metalness: 0.03, envMapIntensity: 0.9 }), capacity, false)
+    // Maxa World: the "helmet" slot is the head itself — a skin-coloured ball, tinted per person.
+    const chibi = chibiMaterial()
+    parts.helmet = this._mesh(headGeometry(R * CHIBI_HEAD), chibiMaterial({ roughness: 0.6 }), capacity, false)
 
     // A clear protective window over a real opening. The opaque screen sits behind it;
     // the shell's inner wall naturally occludes the display as the viewing angle changes.
@@ -243,14 +252,16 @@ export class Astronauts {
     // classmate. Unlit, so its screen glows the same by day and by night and bloom finds it.
     parts.hammer = this._mesh(laptopGeometry(R), new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: true }), capacity, true)
 
-    // The shallow curved CRT sits inside the helmet, separated from the glass by air.
-    const faceGeo = screenGeometry(R)
-    // Maxa World: the face is a person, not a status screen sunk deep in a helmet — so it
-    // comes forward to the mouth of the hood and fills it.
-    faceGeo.scale(1.08, 1.08, 1)
-    faceGeo.translate(0, 0, R * 0.13)
-    parts.face = this._mesh(faceGeo, this._faceMaterial(), capacity, false)
+    // The face is painted onto the front of the head from the face sheet — see chibi.js.
+    parts.face = this._mesh(faceGeometry(R * CHIBI_HEAD), this._faceMaterial(), capacity, false)
     this._attachFrameAttribute(parts.face, capacity)
+
+    // Haircuts, outfits and accessories: one instanced mesh per kind, each with its own
+    // instance counter, all sharing one material. Named so the generic loops below (shadows,
+    // counts, uploads, disposal) treat them like every other worn part.
+    hairGeometries(R * CHIBI_HEAD).forEach((geo, k) => (parts[`hair${k}`] = this._mesh(geo, chibi, capacity, true)))
+    outfitGeometries(R).forEach((geo, k) => (parts[`outfit${k}`] = this._mesh(geo, chibi, capacity, true)))
+    accessoryGeometries(R * CHIBI_HEAD).forEach((geo, k) => (parts[`acc${k}`] = this._mesh(geo, chibi, capacity, true)))
 
     for (const mesh of Object.values(parts)) {
       mesh.frustumCulled = false // one bounding volume for every agent everywhere is useless
@@ -261,6 +272,8 @@ export class Astronauts {
     parts.visor.visible = false
     parts.antenna.visible = false
     parts.tip.visible = false
+    parts.lamp.visible = false
+    parts.pack.visible = false
     // What a working astronaut pulls out now and then to check on things — see props.js.
     this.props = new Props(R, capacity)
     for (const mesh of this.props.meshes) this.group.add(mesh)
@@ -391,38 +404,29 @@ export class Astronauts {
   }
 
   /**
-   * The face screen: the person's photo for the current mood, filling the round opening,
-   * with a thin ring in the agent's status colour so working, waiting and blocked still read
-   * from across the colony. Not tone-mapped — a photo should look like the photo.
+   * The painted face: this person's eye style in the current expression, laid over their own
+   * skin (the instance colour) and lit like the rest of the head.
    */
   _faceMaterial() {
-    const mat = new THREE.MeshBasicMaterial({ map: this.faceTexture, toneMapped: false })
+    const mat = new THREE.MeshStandardMaterial({ map: this.faceTexture, roughness: 0.6, metalness: 0 })
     mat.onBeforeCompile = (shader) => {
-      shader.uniforms.uFrameScale = { value: this.facePack.frameScale }
-      withCurve(shader)
-      this._faceUniforms = shader.uniforms
+      shader.uniforms.uFrameScale = { value: this.faceSheet.frameScale }
       shader.vertexShader = shader.vertexShader
         .replace('#include <common>', `#include <common>
           attribute vec2 aFrame;
-          varying vec2 vScreenUv;
+          varying vec2 vFaceUv;
           varying vec2 vFrameOrigin;`)
         .replace('#include <uv_vertex>', `#include <uv_vertex>
-          vScreenUv = uv;
+          vFaceUv = uv;
           vFrameOrigin = aFrame;`)
       shader.fragmentShader = shader.fragmentShader
         .replace('#include <common>', `#include <common>
           uniform vec2 uFrameScale;
-          varying vec2 vScreenUv;
+          varying vec2 vFaceUv;
           varying vec2 vFrameOrigin;`)
         .replace('#include <map_fragment>', `
-          vec2 atlasUv = clamp( vScreenUv, 0.004, 0.996 ) * uFrameScale + vFrameOrigin;
-          vec3 photo = texture2D( map, atlasUv ).rgb;
-          float r = length( vScreenUv - 0.5 ) * 2.0;
-          float ring = smoothstep( 0.8, 0.93, r );
-          // A soft inner shade at the rim gives the face some depth inside the hood.
-          photo *= 1.0 - smoothstep( 0.55, 0.85, r ) * 0.25;
-          diffuseColor.rgb = mix( photo, min( vColor.rgb * 0.6, vec3( 1.6 ) ), ring );
-          diffuseColor.a = 1.0;
+          vec4 feature = texture2D( map, clamp( vFaceUv, 0.004, 0.996 ) * uFrameScale + vFrameOrigin );
+          diffuseColor.rgb = mix( vColor.rgb, feature.rgb, feature.a );
         `)
         .replace('#include <color_fragment>', '')
     }
@@ -430,36 +434,16 @@ export class Astronauts {
   }
 
   /**
-   * Which person of the class this agent is, dealt from a hash of its id so it is stable
-   * across reloads, and probed past anyone already on screen while there are faces to spare.
-   * Sets the hoodie and hair colours that ride on the body and the hood.
+   * Who this agent is: a chibi profile dealt from its id (see chibi.js) — name, skin, hair,
+   * eyes, outfit and accessory. Worked out once per agent.
    */
   _personOf(agent) {
-    const pack = this.facePack
-    if (agent.personVersion === pack.version) return agent.person
-    const n = pack.people.length
-    const used = new Map()
-    for (const other of this.agents) {
-      if (other !== agent && other.personVersion === pack.version) used.set(other.person, (used.get(other.person) || 0) + 1)
+    if (!agent.profile) {
+      agent.profile = profileFor(agent.id)
+      agent.personName = agent.profile.name
+      agent.colorDirty = true
     }
-    const start = (hash(agent.id) >>> 0) % n
-    let best = start
-    for (let k = 0; k < n; k++) {
-      const idx = (start + k) % n
-      if ((used.get(idx) || 0) < (used.get(best) || 0)) best = idx
-      if (!used.get(idx)) {
-        best = idx
-        break
-      }
-    }
-    const who = pack.people[best]
-    agent.person = best
-    agent.personName = who.name
-    agent.personVersion = pack.version
-    agent.hoodie = new THREE.Color(who.hoodie).getHex()
-    agent.hair = new THREE.Color(who.hair).getHex()
-    agent.colorDirty = true
-    return best
+    return agent.profile
   }
 
   _attachFrameAttribute(mesh, capacity) {
@@ -468,6 +452,20 @@ export class Astronauts {
     attr.setUsage(THREE.DynamicDrawUsage)
     mesh.geometry.setAttribute('aFrame', attr)
     this.frameAttr = attr
+  }
+
+  /**
+   * Put one counted piece (a haircut, an outfit, an accessory) on the bone frame `worn`,
+   * in its next free instance slot, coloured `hex`.
+   */
+  _wear(name, worn, hex, counts, y = P.headUp, z = 0) {
+    const mesh = this.parts[name]
+    if (!mesh) return
+    const k = counts[name] || 0
+    if (k >= this.capacity) return
+    counts[name] = k + 1
+    setPart(this._m2, worn, mesh, k, 0, y, z, 0, 0, 0)
+    mesh.setColorAt(k, this._color.setHex(hex))
   }
 
   _applyShadowFlags() {
@@ -1530,6 +1528,9 @@ export class Astronauts {
 
     let i = 0
     let hands = 0
+    // Per-kind instance counters for haircuts, outfits and accessories — see _wear().
+    const counts = this._counts || (this._counts = {})
+    for (const k in counts) counts[k] = 0
     let staticDirty = false
     const props = this.props
     props.begin()
@@ -1586,6 +1587,11 @@ export class Astronauts {
         setPart(child, worn, helmet, i, 0, P.headUp, 0, 0, 0, 0)
         setPart(child, worn, visor, i, 0, P.headUp, 0, 0, 0, 0)
         setPart(child, worn, face, i, 0, P.headUp, 0, 0, 0, 0)
+        const pr = this._personOf(agent)
+        this._wear(`hair${pr.hairStyle}`, worn, pr.hair, counts)
+        if (pr.accessory >= 0 && ACCESSORY_BONE[ACCESSORIES[pr.accessory]] === 'head') {
+          this._wear(`acc${pr.accessory}`, worn, ACCESSORIES[pr.accessory] === 'catEars' ? pr.hair : pr.accent, counts)
+        }
         setPart(child, worn, antenna, i, P.antX, P.antY, P.antZ, P.antRx, 0, P.antRz)
         setPart(child, worn, tip, i, P.antX, P.antY, P.antZ, P.antRx, 0, P.antRz)
 
@@ -1593,6 +1599,10 @@ export class Astronauts {
         worn.multiplyMatrices(root, bone)
         setPart(child, worn, pack, i, 0, P.packUp, P.packZ, 0, 0, 0)
         setPart(child, worn, lamp, i, 0, P.lightY, P.lightZ, 0, 0, 0)
+        this._wear(`outfit${pr.outfit}`, worn, pr.outfitColor, counts, P.outfitY, P.outfitZ)
+        if (pr.accessory >= 0 && ACCESSORY_BONE[ACCESSORIES[pr.accessory]] === 'chest') {
+          this._wear(`acc${pr.accessory}`, worn, pr.accent, counts, P.outfitY, P.outfitZ)
+        }
 
         // The hammer only exists while a thread is running, so it gets its own instance
         // counter — an unused slot in the middle of an instanced mesh still draws.
@@ -1615,12 +1625,13 @@ export class Astronauts {
       const c = this._color
       if (agent.index !== i || agent.colorDirty) {
         agent.colorDirty = false
-        crew?.setColorAt(i, c.setHex(agent.hoodie ?? agent.suit))
-        // The hood is the hoodie's own, pulled up; the person's hair is in their photo.
-        helmet.setColorAt(i, c.setHex(agent.hoodie ?? agent.suit).multiplyScalar(1.08))
+        const pr = this._personOf(agent)
+        // Arms and legs are the outfit's colour, a shade deeper than the torso piece.
+        crew?.setColorAt(i, c.setHex(OUTFITS[pr.outfit] === 'sailor' ? 0x2f3f66 : pr.outfitColor).multiplyScalar(0.86))
+        helmet.setColorAt(i, c.setHex(pr.skin))
         antenna.setColorAt(i, c.setHex(agent.suit))
-        pack.setColorAt(i, c.setHex(agent.hair ?? agent.suit).lerp(_white, 0.15))
-        face.setColorAt(i, agent.eye)
+        pack.setColorAt(i, c.setHex(agent.suit))
+        face.setColorAt(i, c.setHex(pr.skin))
         staticDirty = true
       }
 
@@ -1632,10 +1643,10 @@ export class Astronauts {
       tip.setColorAt(i, c.copy(agent.eye).multiplyScalar(0.6 + pulse * 1.1))
       lamp.setColorAt(i, c.copy(agent.trim).multiplyScalar(0.7 + pulse * 1.6))
 
-      // Atlas frame for the face: this agent's person, in the mood its face frame stands for.
-      const person = this._personOf(agent)
-      frames[i * 2] = moodForFrame(agent.faceFrame) / MOODS.length
-      frames[i * 2 + 1] = 1 - (person + 1) / MAX_PEOPLE
+      // Face frame: this person's eye style, in the expression the face animation is on.
+      const prof = this._personOf(agent)
+      frames[i * 2] = expressionForFrame(agent.faceFrame) / EXPRESSIONS.length
+      frames[i * 2 + 1] = 1 - (prof.eyes + 1) / EYE_STYLES
 
       agent.index = i
       this._drawnAgents[i] = agent
@@ -1647,9 +1658,11 @@ export class Astronauts {
     // The glowing parts pulse every frame; the rest only re-upload when something moved slot.
     const animated = new Set(['tip', 'lamp'])
     for (const [name, mesh] of Object.entries(this.parts)) {
-      mesh.count = name === 'hammer' ? hands : n
+      const counted = CHIBI_PART.test(name)
+      mesh.count = name === 'hammer' ? hands : counted ? counts[name] || 0 : n
       mesh.instanceMatrix.needsUpdate = true
-      if (mesh.instanceColor && (staticDirty || animated.has(name))) mesh.instanceColor.needsUpdate = true
+      // Counted parts are re-dealt every frame, so their colours go up every frame too.
+      if (mesh.instanceColor && (counted || staticDirty || animated.has(name))) mesh.instanceColor.needsUpdate = true
     }
     if (crew) {
       crew.count = n
@@ -1960,7 +1973,6 @@ function ring(inner, outer, color, opacity) {
   return mesh
 }
 
-const _white = new THREE.Color(1, 1, 1)
 
 function hash(str) {
   let h = 2166136261

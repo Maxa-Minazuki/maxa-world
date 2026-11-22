@@ -4,7 +4,7 @@ import { TIMES, systemTimeOfDay } from '../world/sky.js'
 import { STATUS_LABEL } from '../game/colony.js'
 import { searchThreads } from '../game/search.js'
 import { FACE } from '../agents/faces.js'
-import { MOODS, MAX_PEOPLE, moodForFrame } from '../agents/face-pack.js'
+import { EXPRESSIONS, EYE_STYLES, expressionForFrame } from '../agents/chibi.js'
 import { PLOT_PALETTE, hashString } from '../world/plots.js'
 
 /**
@@ -948,28 +948,37 @@ export class Hud {
   /**
    * Redraw the card's face: the classmate's own photo (or portrait) in the mood the agent is
    * in right now, inside a ring of its status colour, with their name under it. Reads the
-   * same atlas the faces in the world sample — see agents/face-pack.js.
+   * same face sheet the heads in the world sample — see agents/chibi.js.
    */
   updateAvatar(faceAtlasCanvas) {
     if (!this.selected || !faceAtlasCanvas) return
     const agent = this.selected.agent
-    const mood = moodForFrame(agent.faceFrame ?? FACE.idle)
-    const person = agent.person ?? 0
+    const pr = agent.profile
+    if (!pr) return
+    const mood = expressionForFrame(agent.faceFrame ?? FACE.idle)
     const css = cssFromGlow(agent.eye)
-    const key = `${person}:${mood}:${css}`
+    const key = `${agent.id}:${mood}:${css}`
     if (this._avatarState.key === key) return
     this._avatarState = { key }
 
     const size = 108
-    const cellW = faceAtlasCanvas.width / MOODS.length
-    const cellH = faceAtlasCanvas.height / MAX_PEOPLE
+    const cellW = faceAtlasCanvas.width / EXPRESSIONS.length
+    const cellH = faceAtlasCanvas.height / EYE_STYLES
+    const hex = (v) => '#' + v.toString(16).padStart(6, '0')
     const c = this.avatarCtx
     c.clearRect(0, 0, size, size)
     c.save()
     c.beginPath()
     c.arc(size / 2, size / 2, size / 2 - 5, 0, Math.PI * 2)
     c.clip()
-    c.drawImage(faceAtlasCanvas, mood * cellW, person * cellH, cellW, cellH, 0, 0, size, size)
+    // Their hair behind, their skin, then the painted features on top — a little portrait.
+    c.fillStyle = hex(pr.hair)
+    c.fillRect(0, 0, size, size)
+    c.fillStyle = hex(pr.skin)
+    c.beginPath()
+    c.ellipse(size / 2, size * 0.6, size * 0.4, size * 0.4, 0, 0, Math.PI * 2)
+    c.fill()
+    c.drawImage(faceAtlasCanvas, mood * cellW, pr.eyes * cellH, cellW, cellH, size * 0.08, size * 0.18, size * 0.84, size * 0.84)
     c.restore()
     c.lineWidth = 6
     c.strokeStyle = css
