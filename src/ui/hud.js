@@ -198,7 +198,7 @@ export class Hud {
     body.appendChild(perf)
 
     // World.
-    const world = group('Planet')
+    const world = group('Season')
     const planets = document.createElement('div')
     planets.className = 'planets'
     for (const id of PLANETS_ORDER) {

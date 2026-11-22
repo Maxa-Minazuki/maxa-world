@@ -5,7 +5,7 @@ import { Engine } from './core/engine.js'
 import { CameraRig } from './core/camera.js'
 import { Colony, STATUS_LABEL, STATUS_ORDER, statusFor, transcriptProgress } from './game/colony.js'
 import { Hud } from './ui/hud.js'
-import { PLANETS } from './world/planet.js'
+import { PLANETS, PLANET_ORDER } from './world/planet.js'
 import { DECK_TOP, PLOT_CELL, hexToWorld, worldToHex } from './world/plots.js'
 import { planMove } from './world/plot-move.js'
 import { loadKit } from './world/kit.js'
@@ -118,7 +118,7 @@ const actions = {
 
   /** Next planet, or the previous one with `back` (shift+Tab), wrapping either way. */
   cyclePlanet: ({ back = false } = {}) => {
-    const ids = Object.keys(PLANETS)
+    const ids = PLANET_ORDER
     const step = back ? -1 : 1
     const next = ids[(ids.indexOf(settings.get('planet')) + step + ids.length) % ids.length]
     settings.set('planet', next)

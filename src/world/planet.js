@@ -487,8 +487,8 @@ export const PLANETS = {
 
   sakura: {
     id: 'sakura',
-    name: 'Sakura Town',
-    blurb: 'Maxa World — an anime spring: cherry trees in full bloom under a snow-capped peak.',
+    name: 'Spring',
+    blurb: 'Sakura in full bloom under a snow-capped peak, petals on the wind.',
     ground: { low: 0x4f9a4e, high: 0x9fd46a, tint: 0xc8e48e },
     rock: 0xb4b4bc,
     horizon: 0xe4eefa,
@@ -538,7 +538,102 @@ export const PLANETS = {
 }
 
 /** Display order for the picker: home first, then outward, then the pretty ones. */
-export const PLANET_ORDER = ['moon', 'mars', 'terra', 'beach', 'ocean', 'jungle', 'desert', 'tundra', 'autumn', 'sakura', 'volcanic', 'sky']
+/**
+ * Maxa World's seasons: the spring sakura world, re-dressed. Everything the town, the sky
+ * shader and the office need comes along from spring; each season changes the ground, the
+ * light, the trees, the weather and the sound.
+ */
+{
+  const spring = PLANETS.sakura
+  PLANETS.natsu = {
+    ...spring,
+    id: 'natsu',
+    name: 'Summer',
+    blurb: 'Deep green, towering clouds, cicadas by day and fireflies after dark.',
+    ground: { low: 0x3f8f3c, high: 0x8fcf58, tint: 0xb8e07a },
+    horizon: 0xdcecfa,
+    sky: { top: 0x1f63d8, bottom: 0xcfe6fb },
+    fog: { color: 0xdfe8ef, near: 120, far: 270 },
+    sun: { color: 0xfff4dc, intensity: 2.7, night: 0.14 },
+    scatter: 'natsu',
+    grass: { root: 0x3a7a30, tip: 0xa8dc68, sway: 0.5 },
+    weather: [{ kind: 'fireflies', rate: 0.9 }, { kind: 'pollen', rate: 0.15 }],
+    clouds: { amount: 0.45, color: 0xffffff, speed: 0.7 },
+    anime: { ...spring.anime, bank: 1.5, peak: { ...spring.anime.peak, snowLine: 0.85, color: 0x5f7cc0, shade: 0x45579a } },
+    audio: {
+      beds: [
+        { sound: 'jungle-insects', gain: 0.35, night: 0.1 },
+        { sound: 'meadow-birds', gain: 0.35, night: 0 },
+        { sound: 'crickets', gain: 0, night: 0.55 },
+        { sound: 'stream', gain: 0.2 },
+      ],
+      events: [{ sound: 'songbird', every: [8, 20], gain: 0.5, when: 'day', where: 'ring' }],
+      shore: true,
+    },
+    grade: { saturation: 1.2, warmth: 0.05 },
+  }
+  PLANETS.aki = {
+    ...spring,
+    id: 'aki',
+    name: 'Autumn',
+    blurb: 'Momiji red and ginkgo gold, low sun, leaves on the wind.',
+    ground: { low: 0x6a7a34, high: 0xb4a848, tint: 0xd8b85a },
+    horizon: 0xf6dcb8,
+    sky: { top: 0x3a74c8, bottom: 0xf6e0c4 },
+    fog: { color: 0xe8d4bc, near: 100, far: 250 },
+    sun: { color: 0xffdcb0, intensity: 2.3, night: 0.12 },
+    scatter: 'aki',
+    grass: { root: 0x6a6224, tip: 0xd8b84a, sway: 0.6 },
+    weather: [{ kind: 'leaves', rate: 0.9 }],
+    clouds: { amount: 0.35, color: 0xfff4e8, speed: 0.8 },
+    anime: { ...spring.anime, bank: 0.8, ridge: 0xb0a8c8, peak: { ...spring.anime.peak, snowLine: 0.72, color: 0x7a7cb8, shade: 0x5a5890 } },
+    audio: {
+      beds: [
+        { sound: 'autumn-rustle', gain: 0.5 },
+        { sound: 'wind-soft', gain: 0.3 },
+        { sound: 'crickets', gain: 0, night: 0.5 },
+      ],
+      events: [
+        { sound: 'crow', every: [12, 32], gain: 0.4, when: 'day', where: 'ring' },
+        { sound: 'owl', every: [25, 70], gain: 0.45, when: 'night', where: 'ring' },
+      ],
+      shore: true,
+    },
+    grade: { saturation: 1.12, warmth: 0.1 },
+  }
+  PLANETS.fuyu = {
+    ...spring,
+    id: 'fuyu',
+    name: 'Winter',
+    blurb: 'Snow on the roofs and the branches, and more of it falling.',
+    ground: { low: 0xcfd8e6, high: 0xffffff, tint: 0xf2f6fb },
+    rock: 0x9aa0aa,
+    horizon: 0xe6ecf4,
+    sky: { top: 0x5a7fc0, bottom: 0xe8eef6 },
+    fog: { color: 0xe4e9f1, near: 80, far: 220 },
+    sun: { color: 0xf4f6ff, intensity: 2.1, night: 0.12 },
+    ambient: { sky: 0xd4dcf0, ground: 0x9aa6b8, intensity: 1.1 },
+    scatter: 'fuyu',
+    grass: { root: 0xc6d0de, tip: 0xffffff, sway: 0.2 },
+    water: { ...spring.water, shallow: 0xbfe4ef, deep: 0x5a8cb4 },
+    weather: [{ kind: 'snow', rate: 1 }],
+    clouds: { amount: 0.55, color: 0xf4f6fa, speed: 0.5 },
+    anime: { ...spring.anime, bank: 0.9, ridge: 0xc4cee6, peak: { ...spring.anime.peak, snowLine: 0.28, color: 0x8a96c8, shade: 0x6a76a8 } },
+    fauna: { ...spring.fauna, butterflies: { count: 0, colors: [0xffffff] } },
+    audio: {
+      beds: [
+        { sound: 'snow-wind', gain: 0.45 },
+        { sound: 'wind-soft', gain: 0.2 },
+      ],
+      events: [{ sound: 'owl', every: [25, 70], gain: 0.4, when: 'night', where: 'ring' }],
+      shore: false,
+    },
+    grade: { saturation: 1.02, warmth: -0.03 },
+  }
+}
+
+/** The picker shows Maxa World's four seasons; the original worlds stay loadable by id. */
+export const PLANET_ORDER = ['sakura', 'natsu', 'aki', 'fuyu']
 
 export const GROUND_SIZE = 340
 /** Everything inside this radius is the buildable colony, and is kept nearly flat. */
@@ -953,6 +1048,37 @@ const SCATTER = {
     { part: 'stump_square', kit: N, weight: 1, size: [1.4, 2.0], sink: 0.05, upright: true },
     { part: 'Grass_2_D_Color1', weight: 3, size: [0.6, 1.2], sink: 0.05, upright: true },
     { part: 'Rock_1_D_Color1', weight: 2, size: [0.4, 0.9], sink: 0.3, tint: true },
+  ],
+  // Maxa World's other seasons: the same trees, in summer green, autumn red and gold, and snow.
+  natsu: [
+    { proc: 'summer-0', kit: N, weight: 1.6, size: [0.85, 1.25], sink: 0.05, upright: true },
+    { proc: 'summer-1', kit: N, weight: 1.6, size: [0.85, 1.25], sink: 0.05, upright: true },
+    { proc: 'summer-2', kit: N, weight: 1, size: [0.85, 1.2], sink: 0.05, upright: true },
+    { proc: 'summer-3', kit: N, weight: 1, size: [0.85, 1.2], sink: 0.05, upright: true },
+    { proc: 'lantern', kit: N, weight: 0.6, size: [0.9, 1.1], sink: 0.02, upright: true },
+    { part: 'Bush_1_E_Color1', weight: 2.5, size: [0.6, 1.1], sink: 0.06, upright: true },
+    { part: 'Grass_2_D_Color1', weight: 4, size: [0.7, 1.3], sink: 0.05, upright: true, noShadow: true },
+    { part: 'flower_yellowA', kit: N, weight: 2, size: [1.4, 2.0], sink: 0.05, upright: true, noShadow: true },
+    { part: 'lily_small', kit: N, weight: 2, size: [1.6, 2.6], sink: 0, upright: true, zone: 'water', noShadow: true },
+    { part: 'Rock_2_C_Color1', weight: 1, size: [0.4, 0.9], sink: 0.3, tint: true },
+  ],
+  aki: [
+    { proc: 'momiji-0', kit: N, weight: 1.6, size: [0.85, 1.25], sink: 0.05, upright: true },
+    { proc: 'momiji-1', kit: N, weight: 1.6, size: [0.85, 1.25], sink: 0.05, upright: true },
+    { proc: 'ginkgo-2', kit: N, weight: 1.2, size: [0.85, 1.2], sink: 0.05, upright: true },
+    { proc: 'momiji-3', kit: N, weight: 1, size: [0.85, 1.2], sink: 0.05, upright: true },
+    { proc: 'lantern', kit: N, weight: 0.6, size: [0.9, 1.1], sink: 0.02, upright: true },
+    { part: 'Bush_1_E_Color1', weight: 2, size: [0.5, 1.0], sink: 0.06, upright: true },
+    { part: 'Grass_2_D_Color1', weight: 3, size: [0.6, 1.2], sink: 0.05, upright: true, noShadow: true },
+    { part: 'Rock_2_C_Color1', weight: 1, size: [0.4, 0.9], sink: 0.3, tint: true },
+  ],
+  fuyu: [
+    { proc: 'winter-0', kit: N, weight: 1.6, size: [0.85, 1.2], sink: 0.05, upright: true },
+    { proc: 'winter-1', kit: N, weight: 1.6, size: [0.85, 1.2], sink: 0.05, upright: true },
+    { proc: 'winter-2', kit: N, weight: 1, size: [0.85, 1.15], sink: 0.05, upright: true },
+    { proc: 'winter-3', kit: N, weight: 1, size: [0.85, 1.15], sink: 0.05, upright: true },
+    { proc: 'lantern', kit: N, weight: 0.8, size: [0.9, 1.1], sink: 0.02, upright: true },
+    { part: 'Rock_2_C_Color1', weight: 1.2, size: [0.4, 0.9], sink: 0.3, tint: true },
   ],
   // Maxa World: painted cherry trees built in code (sakura-flora.js), plus stone lanterns.
   sakura: [

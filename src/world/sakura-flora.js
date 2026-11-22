@@ -30,9 +30,17 @@ function mulberry(seed) {
 
 const BARK = new THREE.Color(0x4a3030)
 const BARK_LIT = new THREE.Color(0x6e4a40)
-const PINK_DEEP = new THREE.Color(0xc8507e)
-const PINK = new THREE.Color(0xf07fae)
-const PINK_LIGHT = new THREE.Color(0xffc4dc)
+/**
+ * Canopy colours per season: underside, body and sunlit crown. Spring is the sakura; summer
+ * deep green; autumn's momiji red and ginkgo gold; winter a snow-laden white.
+ */
+const CANOPY = {
+  spring: [0xc8507e, 0xf07fae, 0xffc4dc],
+  summer: [0x2f7a3c, 0x4fa64a, 0xa8e070],
+  momiji: [0x9c2420, 0xd8432a, 0xffa060],
+  ginkgo: [0xc08a18, 0xf0bf2a, 0xffe68a],
+  winter: [0xb8c6dc, 0xe4ecf6, 0xffffff],
+}
 const STONE = new THREE.Color(0x9a978f)
 const STONE_DARK = new THREE.Color(0x6d6a64)
 const MOSS = new THREE.Color(0x6f8f4a)
@@ -94,7 +102,13 @@ function limb(a, b, r0, r1, rand) {
  * One cherry tree. `variant` changes the silhouette — tall and upright, wide and spreading,
  * or a weeping one whose canopy hangs low — and `seed` the details within it.
  */
-export function sakuraTree(variant = 0, seed = 1) {
+export function sakuraTree(variant = 0, seed = 1, season = 'spring') {
+  const [cDeep, cMid, cLight] = (CANOPY[season] || CANOPY.spring).map((h) => new THREE.Color(h))
+  const PINK_DEEP = cDeep
+  const PINK = cMid
+  const PINK_LIGHT = cLight
+  // A winter tree carries less on its branches: smaller, sparser drifts of snow.
+  const thin = season === 'winter' ? 0.72 : 1
   const rand = mulberry(seed * 7919 + variant * 104729)
   const shapes = [
     { height: 2.6, spread: 2.3, crown: 1.7, blobs: 11, droop: 0.15 }, // classic rounded
@@ -135,7 +149,7 @@ export function sakuraTree(variant = 0, seed = 1) {
       centre.y + (rand() - 0.35) * s.crown * 0.9 - s.droop * (r / s.spread) * s.crown,
       THREE.MathUtils.lerp(centre.z + Math.sin(a) * r, near.z, 0.4)
     )
-    const radius = (0.78 + rand() * 0.55) * (s.crown * 0.64)
+    const radius = (0.78 + rand() * 0.55) * (s.crown * 0.64) * thin
     // Detail 0 (20 faces) is enough: the one-mass normals below hide the facets, and only
     // the silhouette stays low-poly. Detail 1 was four times the triangles for the same look.
     const geo = new THREE.IcosahedronGeometry(radius, 0)
@@ -213,5 +227,17 @@ export const FLORA = {
   'sakura-1': () => sakuraTree(1, 23),
   'sakura-2': () => sakuraTree(2, 37),
   'sakura-3': () => sakuraTree(3, 41),
+  'summer-0': () => sakuraTree(0, 11, 'summer'),
+  'summer-1': () => sakuraTree(1, 23, 'summer'),
+  'summer-2': () => sakuraTree(2, 37, 'summer'),
+  'summer-3': () => sakuraTree(3, 41, 'summer'),
+  'momiji-0': () => sakuraTree(0, 11, 'momiji'),
+  'momiji-1': () => sakuraTree(1, 23, 'momiji'),
+  'ginkgo-2': () => sakuraTree(2, 37, 'ginkgo'),
+  'momiji-3': () => sakuraTree(3, 41, 'momiji'),
+  'winter-0': () => sakuraTree(0, 11, 'winter'),
+  'winter-1': () => sakuraTree(1, 23, 'winter'),
+  'winter-2': () => sakuraTree(2, 37, 'winter'),
+  'winter-3': () => sakuraTree(3, 41, 'winter'),
   lantern: () => stoneLantern(),
 }
