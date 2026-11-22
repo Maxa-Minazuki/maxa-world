@@ -4,7 +4,7 @@ import { withCurve } from '../core/curve.js'
 import {
   mdiHelpCircle,
   mdiAlert,
-  mdiHammer,
+  mdiLaptop,
   mdiCheckBold,
   mdiPause,
   mdiSleep,
@@ -261,7 +261,7 @@ export class Indicators {
  * — the glyph has to carry as a silhouette. Material's set is drawn filled to begin with,
  * one closed path per icon, so there is nothing to stroke and nothing to parse.
  */
-const ICON_PATHS = [mdiHelpCircle, mdiAlert, mdiHammer, mdiCheckBold, mdiPause, mdiSleep, mdiCreation, mdiLogout]
+const ICON_PATHS = [mdiHelpCircle, mdiAlert, mdiLaptop, mdiCheckBold, mdiPause, mdiSleep, mdiCreation, mdiLogout]
 
 /**
  * The badge atlas. Red channel = the glyph, green channel = the plate's alpha — packing two

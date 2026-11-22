@@ -49,7 +49,9 @@ const CLIP = {
   idleAlt: { name: 'Idle_B', loop: true },
   walk: { name: 'Walking_A', loop: true },
   run: { name: 'Running_A', loop: true },
-  work: { name: 'Hammering', loop: true, tweak: 'work' },
+  // Maxa World: a working classmate types at a floating laptop rather than hammering.
+  work: { name: 'Interact', loop: true },
+  hammer: { name: 'Hammering', loop: true, tweak: 'work' },
   workAlt: { name: 'Working_A', loop: true },
   cheer: { name: 'Cheering', loop: true },
   jump: { name: 'Jump_Full_Short', loop: false },

@@ -132,6 +132,10 @@ const P = {
   gripZ: 0.02,
   gripRx: 0,
   gripRz: Math.PI,
+  // The laptop, in the chest's own frame: out in front at about waist height.
+  laptopY: -0.32,
+  laptopZ: 0.62,
+  laptopRx: 0.05,
 }
 
 // Rig-space radii cover the helmet, torso, gloves and boots. Capsules between these
@@ -235,7 +239,9 @@ export class Astronauts {
 
     // The hammer, held in the right hand while a thread is running. Wood and steel rather
     // than suit white, so it reads as a tool at the distance the colony is watched from.
-    parts.hammer = this._mesh(hammerGeometry(R), suit(0.62, { vertexColors: true }), capacity, true)
+    // Maxa World: the "hammer" slot now carries a laptop, held open in front of a working
+    // classmate. Unlit, so its screen glows the same by day and by night and bloom finds it.
+    parts.hammer = this._mesh(laptopGeometry(R), new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: true }), capacity, true)
 
     // The shallow curved CRT sits inside the helmet, separated from the glass by air.
     const faceGeo = screenGeometry(R)
@@ -1591,9 +1597,10 @@ export class Astronauts {
         // The hammer only exists while a thread is running, so it gets its own instance
         // counter — an unused slot in the middle of an instanced mesh still draws.
         if (agent.clipKey === 'work') {
-          attachMatrixAt(rig, agent.frame, this.handSlot, bone)
+          // Hung off the chest, not a hand, so it holds still while the hands type on it.
+          attachMatrixAt(rig, agent.frame, this.chestSlot, bone)
           worn.multiplyMatrices(root, bone)
-          setPart(child, worn, hammer, hands++, P.gripX, P.gripY, P.gripZ, P.gripRx, 0, P.gripRz)
+          setPart(child, worn, hammer, hands++, 0, P.laptopY, P.laptopZ, P.laptopRx, 0, 0)
         }
         // And whatever a checking astronaut has got out, in its left hand.
         if (agent.checkStart >= 0 && agent.clipKey.startsWith('phone') && elapsed - agent.checkStart < CHECK_LEN) {
@@ -1858,26 +1865,48 @@ function angleDamp(current, target, lambda, dt) {
 
 /** A cheap rounded box: a low-segment sphere squashed to the requested proportions. */
 /**
- * A claw hammer, in the rig's own units: a shaft with a steel head across the top.
- *
- * Coloured per vertex rather than per instance, because the two halves are different
- * materials and the instance colour is already spoken for by the suit palette.
+ * A small open laptop: a dark base with a keyboard deck, and a lid tipped back whose screen
+ * is a bright code-blue panel with a few lighter lines of "code" across it.
  */
-function hammerGeometry(R) {
-  const shaft = new THREE.CylinderGeometry(R * 0.055, R * 0.07, R * 1.15, 6)
-  shaft.translate(0, R * 0.24, 0)
-  paint(shaft, 0x8a6440)
-
-  // The head crosses the shaft. It is authored long along X, which is already square to the
-  // shaft's Y — turning it a quarter turn about Z, as this used to, stood the head *up in
-  // line with* the handle, so the astronaut appeared to be swinging a mallet end-on.
-  const head = roundedBox(R * 0.5, R * 0.19, R * 0.19, R * 0.05)
-  head.translate(0, R * 0.82, 0)
-  paint(head, 0x9aa0a8)
-
-  const merged = BufferGeometryUtils.mergeGeometries([shaft, head], false)
-  shaft.dispose()
-  head.dispose()
+function laptopGeometry(R) {
+  const w = R * 1.1
+  const d = R * 0.72
+  const base = roundedBox(w, R * 0.07, d, R * 0.025)
+  paint(base, 0x2b2f3a)
+  const keys = new THREE.BoxGeometry(w * 0.86, R * 0.012, d * 0.55)
+  keys.translate(0, R * 0.04, d * 0.08)
+  paint(keys, 0x4a5262)
+  const lid = roundedBox(w, d * 0.95, R * 0.05, R * 0.02)
+  lid.translate(0, d * 0.475, 0)
+  lid.rotateX(-0.32)
+  lid.translate(0, R * 0.03, -d * 0.48)
+  paint(lid, 0x2b2f3a)
+  const parts = [base, keys, lid]
+  const screen = new THREE.PlaneGeometry(w * 0.88, d * 0.78)
+  screen.translate(0, d * 0.475, R * 0.03)
+  screen.rotateX(-0.32)
+  screen.translate(0, R * 0.03, -d * 0.48)
+  paint(screen, 0x3fb6ff)
+  parts.push(screen)
+  // Lines of code, as slightly brighter strips across the screen.
+  for (let i = 0; i < 5; i++) {
+    const len = w * (0.25 + ((i * 37) % 5) * 0.11)
+    const line = new THREE.PlaneGeometry(len, d * 0.05)
+    line.translate(-w * 0.36 + len / 2 + (i % 2) * w * 0.06, d * (0.78 - i * 0.13), R * 0.035)
+    line.rotateX(-0.32)
+    line.translate(0, R * 0.03, -d * 0.48)
+    paint(line, i % 3 === 0 ? 0xffe28a : 0xd8f6ff)
+    parts.push(line)
+  }
+  // Brighter than white so the bloom pass picks the screen out.
+  for (const p of parts.slice(3)) {
+    const c = p.attributes.color
+    for (let k = 0; k < c.count * 3; k++) c.array[k] *= 1.6
+  }
+  const flat = parts.map((g) => (g.index ? g.toNonIndexed() : g))
+  for (const g of flat) if (g.attributes.uv) g.deleteAttribute('uv')
+  const merged = BufferGeometryUtils.mergeGeometries(flat, false)
+  parts.forEach((g) => g.dispose())
   return merged
 }
 
