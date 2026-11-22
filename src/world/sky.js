@@ -59,6 +59,18 @@ const SKY_FRAG = /* glsl */ `
       mix( cloudHash( i + vec2( 0.0, 1.0 ) ), cloudHash( i + vec2( 1.0, 1.0 ) ), f.x ),
       f.y );
   }
+  // Three octaves: enough for the distant banks and ridges, which never get close enough
+  // for the fine ones to show — and they are evaluated a dozen times per sky pixel.
+  float cloudFbm3( vec2 p ) {
+    float s = 0.0;
+    float a = 0.5;
+    for ( int i = 0; i < 3; i++ ) {
+      s += cloudNoise( p ) * a;
+      p = p * 2.03 + vec2( 17.0, 9.0 );
+      a *= 0.5;
+    }
+    return s * 1.14;
+  }
   float cloudFbm( vec2 p ) {
     float s = 0.0;
     float a = 0.5;
@@ -125,19 +137,19 @@ const SKY_FRAG = /* glsl */ `
       // (azimuth, height) with a falloff upward gives each tower a rounded crown.
       if ( uBank > 0.001 && d.y > -0.02 && d.y < 0.42 ) {
         vec2 q = vec2( az * 5.2 + uCloudTime * 0.0035, d.y * 7.5 );
-        float n = cloudFbm( q ) + 0.35 * cloudFbm( q * 2.7 + 3.1 );
-        float top = 0.12 + 0.24 * cloudFbm( vec2( az * 1.6 + 7.0, 1.3 ) );
+        float n = cloudFbm3( q ) + 0.35 * cloudFbm3( q * 2.7 + 3.1 );
+        float top = 0.12 + 0.24 * cloudFbm3( vec2( az * 1.6 + 7.0, 1.3 ) );
         float dens = n * 0.95 - d.y / top * 0.62 + uBank * 0.18;
         float cover = smoothstep( 0.5, 0.56, dens );
         // Lit from above: bright crowns, blue-grey bellies, in three cel bands.
-        float lit = band( clamp( ( cloudFbm( q + vec2( 0.0, 0.35 ) ) - n * 0.5 ) * 2.2 + d.y * 3.2 + 0.25, 0.0, 1.0 ), 3.0 );
+        float lit = band( clamp( ( cloudFbm3( q + vec2( 0.0, 0.35 ) ) - n * 0.5 ) * 2.2 + d.y * 3.2 + 0.25, 0.0, 1.0 ), 3.0 );
         vec3 dayC = mix( mix( uRidgeColor, uCloudColor, 0.55 ), uCloudColor * 1.04, lit );
         vec3 nightC = uTop * 0.6 + uHorizon * 0.2;
         col = mix( col, mix( nightC, dayC, uDay ), cover * uDay * 0.98 + cover * ( 1.0 - uDay ) * 0.6 );
       }
 
       // Far ridges: a low, hazy blue line all the way round, behind the peak.
-      float ridge = 0.018 + 0.03 * cloudFbm( vec2( az * 4.0, 2.0 ) ) + 0.012 * cloudFbm( vec2( az * 17.0, 5.0 ) );
+      float ridge = 0.018 + 0.03 * cloudFbm3( vec2( az * 4.0, 2.0 ) ) + 0.012 * cloudNoise( vec2( az * 17.0, 5.0 ) );
       if ( d.y < ridge ) {
         vec3 rc = mix( uRidgeColor, uHorizon, 0.45 );
         col = mix( col, mix( rc * 0.25, rc, uDay ), smoothstep( ridge, ridge - 0.002, d.y ) );
@@ -319,11 +331,15 @@ export class Sky {
       fragmentShader: SKY_FRAG,
       side: THREE.BackSide,
       depthWrite: false,
-      depthTest: false,
+      // Maxa World: the dome is drawn *last* among the opaque meshes and depth-tested, so the
+      // painted sky — clouds, ridges, the peak — is only ever shaded where nothing stands in
+      // front of it. Drawn first and untested, as it was, every pixel of ground paid for the
+      // sky behind it, which on an integrated GPU was a sixth of the frame.
+      depthTest: true,
       fog: false,
     })
     this.dome = new THREE.Mesh(geo, mat)
-    this.dome.renderOrder = -1000
+    this.dome.renderOrder = 1000
     this.dome.frustumCulled = false
     this.dome.scale.setScalar(400)
     this.group.add(this.dome)

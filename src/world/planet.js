@@ -506,6 +506,7 @@ export const PLANETS = {
     craters: 2,
     roughness: 0.7,
     scatter: 'sakura',
+    scatterScale: 0.85,
     grass: { root: 0x4a8a3c, tip: 0xb8e07a, sway: 0.55 },
     water: { level: -0.95, shallow: 0x92dcdc, deep: 0x3a7cb4, foam: 0xffffff, waveHeight: 0.04, sparkle: 0.8 },
     shore: { color: 0xbcae86, band: 0.5 },
@@ -962,10 +963,10 @@ const SCATTER = {
     { proc: 'lantern', kit: N, weight: 0.6, size: [0.9, 1.1], sink: 0.02, upright: true },
     { part: 'tree_small_sakura', kit: N, weight: 1, size: [1.4, 2.0], sink: 0.03, upright: true },
     { part: 'Bush_1_E_Color1', weight: 2, size: [0.5, 1.0], sink: 0.06, upright: true },
-    { part: 'Grass_2_D_Color1', weight: 4, size: [0.6, 1.2], sink: 0.05, upright: true },
-    { part: 'flower_purpleC', kit: N, weight: 2, size: [1.4, 2.0], sink: 0.05, upright: true },
-    { part: 'flower_yellowA', kit: N, weight: 1, size: [1.4, 2.0], sink: 0.05, upright: true },
-    { part: 'lily_small', kit: N, weight: 2, size: [1.6, 2.6], sink: 0, upright: true, zone: 'water' },
+    { part: 'Grass_2_D_Color1', weight: 4, size: [0.6, 1.2], sink: 0.05, upright: true, noShadow: true },
+    { part: 'flower_purpleC', kit: N, weight: 2, size: [1.4, 2.0], sink: 0.05, upright: true, noShadow: true },
+    { part: 'flower_yellowA', kit: N, weight: 1, size: [1.4, 2.0], sink: 0.05, upright: true, noShadow: true },
+    { part: 'lily_small', kit: N, weight: 2, size: [1.6, 2.6], sink: 0, upright: true, zone: 'water', noShadow: true },
     { part: 'Rock_2_C_Color1', weight: 1, size: [0.4, 0.9], sink: 0.3, tint: true },
   ],
 }
@@ -992,7 +993,8 @@ export function createScatter(planet, density, keepClear = [], seed = 4242, insi
   const group = new THREE.Group()
   group.name = 'scatter'
   // Islands have much less usable ground. Concentrate a smaller budget into groves.
-  const count = Math.round(SCATTER_BUDGET * THREE.MathUtils.clamp(density, 0, 1) * (planet.shape === 'island' ? 0.5 : 1))
+  // `scatterScale`: a world whose trees are bigger needs fewer of them to read as lush.
+  const count = Math.round(SCATTER_BUDGET * THREE.MathUtils.clamp(density, 0, 1) * (planet.shape === 'island' ? 0.5 : 1) * (planet.scatterScale ?? 1))
   if (count <= 0) return group
 
   const rand = mulberry(seed)
@@ -1013,14 +1015,24 @@ export function createScatter(planet, density, keepClear = [], seed = 4242, insi
     let m = materials.get(kit)
     if (m) return m
     const atlas = kitReady(kit) ? atlasTexture(kit) : null
-    m = new THREE.MeshStandardMaterial({
-      map: atlas,
-      vertexColors: kitUsesVertexColors(kit),
-      color: 0xffffff,
-      roughness: isFlora ? 0.82 : 0.95,
-      metalness: 0,
-      flatShading: !kitReady(kit),
-    })
+    // Maxa World's painted look has no use for specular on leaves and grass, and Lambert
+    // shades per vertex-light far cheaper than PBR — this is most of the screen, hundreds of
+    // instances deep, so it is where an integrated GPU's frame time actually goes.
+    m = planet.anime
+      ? new THREE.MeshLambertMaterial({
+          map: atlas,
+          vertexColors: kitUsesVertexColors(kit),
+          color: 0xffffff,
+          flatShading: !kitReady(kit),
+        })
+      : new THREE.MeshStandardMaterial({
+          map: atlas,
+          vertexColors: kitUsesVertexColors(kit),
+          color: 0xffffff,
+          roughness: isFlora ? 0.82 : 0.95,
+          metalness: 0,
+          flatShading: !kitReady(kit),
+        })
     materials.set(kit, m)
     return m
   }
@@ -1118,7 +1130,9 @@ export function createScatter(planet, density, keepClear = [], seed = 4242, insi
 
   meshes.forEach((mesh, i) => {
     mesh.count = fill[i]
-    mesh.castShadow = true
+    // A recipe entry can opt out of the shadow pass. Maxa World's grass and flowers do: a
+    // tuft's shadow is a few pixels nobody sees, and grass is the most numerous thing drawn.
+    mesh.castShadow = !kinds[i].noShadow
     mesh.receiveShadow = true
     mesh.instanceMatrix.needsUpdate = true
     if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true

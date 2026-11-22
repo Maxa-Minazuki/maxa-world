@@ -70,7 +70,9 @@ function clean(geo) {
 function limb(a, b, r0, r1, rand) {
   const dir = new THREE.Vector3().subVectors(b, a)
   const len = dir.length()
-  const geo = new THREE.CylinderGeometry(r1, r0, len, 6, 3, false)
+  // Five sides, two rings, no caps: a branch is seen from metres away and mostly hidden in
+  // blossom, and every triangle here is paid for hundreds of times over, twice with shadows.
+  const geo = new THREE.CylinderGeometry(r1, r0, len, 5, 2, true)
   // Bend the middle ring a little so no branch is ruler-straight.
   const pos = geo.attributes.position
   const kink = new THREE.Vector3((rand() - 0.5) * 0.3, 0, (rand() - 0.5) * 0.3).multiplyScalar(len)
@@ -95,10 +97,10 @@ function limb(a, b, r0, r1, rand) {
 export function sakuraTree(variant = 0, seed = 1) {
   const rand = mulberry(seed * 7919 + variant * 104729)
   const shapes = [
-    { height: 2.6, spread: 2.3, crown: 1.7, blobs: 13, droop: 0.15 }, // classic rounded
-    { height: 2.2, spread: 3.0, crown: 1.35, blobs: 15, droop: 0.25 }, // wide and spreading
-    { height: 3.0, spread: 1.8, crown: 1.9, blobs: 12, droop: 0.05 }, // tall and upright
-    { height: 2.4, spread: 2.6, crown: 1.5, blobs: 14, droop: 0.55 }, // low and drooping
+    { height: 2.6, spread: 2.3, crown: 1.7, blobs: 11, droop: 0.15 }, // classic rounded
+    { height: 2.2, spread: 3.0, crown: 1.35, blobs: 12, droop: 0.25 }, // wide and spreading
+    { height: 3.0, spread: 1.8, crown: 1.9, blobs: 10, droop: 0.05 }, // tall and upright
+    { height: 2.4, spread: 2.6, crown: 1.5, blobs: 11, droop: 0.55 }, // low and drooping
   ]
   const s = shapes[variant % shapes.length]
   const parts = []
@@ -133,7 +135,7 @@ export function sakuraTree(variant = 0, seed = 1) {
       centre.y + (rand() - 0.35) * s.crown * 0.9 - s.droop * (r / s.spread) * s.crown,
       THREE.MathUtils.lerp(centre.z + Math.sin(a) * r, near.z, 0.4)
     )
-    const radius = (0.7 + rand() * 0.55) * (s.crown * 0.62)
+    const radius = (0.78 + rand() * 0.55) * (s.crown * 0.64)
     // Detail 0 (20 faces) is enough: the one-mass normals below hide the facets, and only
     // the silhouette stays low-poly. Detail 1 was four times the triangles for the same look.
     const geo = new THREE.IcosahedronGeometry(radius, 0)
