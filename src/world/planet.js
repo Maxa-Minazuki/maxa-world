@@ -1,6 +1,7 @@
 import * as THREE from 'three'
 import { atlasTexture, hasPart, kitReady, kitUsesVertexColors, part } from './kit.js'
 import { withCurve } from '../core/curve.js'
+import { FLORA } from './sakura-flora.js'
 
 /**
  * The worlds you can put the colony on, and the terrain generator that draws them.
@@ -952,12 +953,14 @@ const SCATTER = {
     { part: 'Grass_2_D_Color1', weight: 3, size: [0.6, 1.2], sink: 0.05, upright: true },
     { part: 'Rock_1_D_Color1', weight: 2, size: [0.4, 0.9], sink: 0.3, tint: true },
   ],
+  // Maxa World: painted cherry trees built in code (sakura-flora.js), plus stone lanterns.
   sakura: [
-    { part: 'tree_default_sakura', kit: N, weight: 3, size: [1.4, 2.2], sink: 0.03, upright: true },
-    { part: 'tree_detailed_sakura', kit: N, weight: 3, size: [1.5, 2.4], sink: 0.03, upright: true },
-    { part: 'tree_oak_sakura', kit: N, weight: 2, size: [1.5, 2.4], sink: 0.03, upright: true },
-    { part: 'tree_fat_sakura', kit: N, weight: 2, size: [1.5, 2.4], sink: 0.03, upright: true },
-    { part: 'tree_small_sakura', kit: N, weight: 2, size: [1.4, 2.0], sink: 0.03, upright: true },
+    { proc: 'sakura-0', kit: N, weight: 1.6, size: [0.85, 1.25], sink: 0.05, upright: true },
+    { proc: 'sakura-1', kit: N, weight: 1.6, size: [0.85, 1.25], sink: 0.05, upright: true },
+    { proc: 'sakura-2', kit: N, weight: 1, size: [0.85, 1.2], sink: 0.05, upright: true },
+    { proc: 'sakura-3', kit: N, weight: 1, size: [0.85, 1.2], sink: 0.05, upright: true },
+    { proc: 'lantern', kit: N, weight: 0.6, size: [0.9, 1.1], sink: 0.02, upright: true },
+    { part: 'tree_small_sakura', kit: N, weight: 1, size: [1.4, 2.0], sink: 0.03, upright: true },
     { part: 'Bush_1_E_Color1', weight: 2, size: [0.5, 1.0], sink: 0.06, upright: true },
     { part: 'Grass_2_D_Color1', weight: 4, size: [0.6, 1.2], sink: 0.05, upright: true },
     { part: 'flower_purpleC', kit: N, weight: 2, size: [1.4, 2.0], sink: 0.05, upright: true },
@@ -997,7 +1000,9 @@ export function createScatter(planet, density, keepClear = [], seed = 4242, insi
   const recipe = (SCATTER[planet.scatter] || SCATTER.rocks).map((r) => ({ ...r, kit: r.kit || 'forest' }))
   // A recipe whose parts are all in hand is used whole; one missing a kit — the nature kit
   // failing to load, say — drops to the parts it does have, and to primitives if that is nothing.
-  let kinds = recipe.filter((r) => kitReady(r.kit) && hasPart(r.part, r.kit)).map((r) => ({ ...r, geo: part(r.part, r.kit) }))
+  let kinds = recipe
+    .filter((r) => kitReady(r.kit) && (r.proc ? FLORA[r.proc] : hasPart(r.part, r.kit)))
+    .map((r) => ({ ...r, geo: r.proc ? FLORA[r.proc]() : part(r.part, r.kit) }))
   if (!kinds.length) kinds = fallbackShapes(isFlora).map((r) => ({ ...r, weight: 1 }))
 
   // One material per kit. The atlas kit's colour is a *tint* over its texture — white for
