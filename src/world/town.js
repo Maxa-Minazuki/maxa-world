@@ -193,6 +193,8 @@ function torii(w = 1.6, h = 2.3) {
  * radius for the stroll, and `update(dt, elapsed, night)` for what moves.
  */
 export function buildTown(planet, extent, avoid = []) {
+  // The first thing to avoid is the house's gate; the avenue runs up to it from the street.
+  const gate = avoid[0] || null
   const group = new THREE.Group()
   group.name = 'town'
   const clear = []
@@ -369,7 +371,25 @@ export function buildTown(planet, extent, avoid = []) {
     }
   }
   hillGeo.translate(hx, terrainHeight(hx, hz, planet), hz)
-  hill.push(painted(hillGeo, new THREE.Color(planet.ground?.low ?? 0x4f9a4e).lerp(new THREE.Color(planet.ground?.high ?? 0x9fd46a), 0.45).getHex()))
+  {
+    // Shaded by height — darker woodland at the foot, lighter at the crown — so the hill
+    // stands out from the meadow instead of dissolving into it.
+    const low = new THREE.Color(planet.ground?.low ?? 0x4f9a4e).multiplyScalar(0.72)
+    const high = new THREE.Color(planet.ground?.high ?? 0x9fd46a)
+    const p = hillGeo.attributes.position
+    const g = hillGeo.index ? hillGeo.toNonIndexed() : hillGeo
+    g.computeVertexNormals()
+    const col = new Float32Array(g.attributes.position.count * 3)
+    const c = new THREE.Color()
+    for (let i = 0; i < g.attributes.position.count; i++) {
+      const t = THREE.MathUtils.clamp((g.attributes.position.getY(i) - terrainHeight(hx, hz, planet) + 0.4) / hillH, 0, 1)
+      c.copy(low).lerp(high, t * 0.85).toArray(col, i * 3)
+    }
+    g.setAttribute('color', new THREE.BufferAttribute(col, 3))
+    for (const k of Object.keys(g.attributes)) if (!['position', 'normal', 'color'].includes(k)) g.deleteAttribute(k)
+    hill.push(g)
+    void p
+  }
   const toCentre = new THREE.Vector3(-hx, 0, -hz).normalize()
   const baseY = terrainHeight(hx, hz, planet)
   const heightAt = (d) => hillH * (0.5 + 0.5 * Math.cos(Math.min(1, d / hillR) * Math.PI)) - 0.4
@@ -402,6 +422,83 @@ export function buildTown(planet, extent, avoid = []) {
     flora.push(t)
   }
   clear.push({ x: hx, z: hz, r: hillR + 1 })
+
+  // A waterfall down the hill's side, into a little pool at its foot.
+  {
+    const side = new THREE.Vector3(-toCentre.z, 0, toCentre.x)
+    const fx = hx + side.x * 8.5
+    const fz = hz + side.z * 8.5
+    const top = baseY + heightAt(5.5)
+    const foot = terrainHeight(fx, fz, planet)
+    const fall = new THREE.PlaneGeometry(1.4, top - foot + 0.4)
+    fall.rotateY(-Math.atan2(side.z, side.x) + Math.PI / 2)
+    fall.translate(hx + side.x * 6.2, (top + foot) / 2, hz + side.z * 6.2)
+    riverParts.push(painted(fall, 0x8fd0e8))
+    const pool = new THREE.CircleGeometry(2.2, 24)
+    pool.rotateX(-Math.PI / 2)
+    pool.translate(fx, foot + 0.08, fz)
+    riverParts.push(painted(pool, 0x3f8aa3))
+    const foam = new THREE.TorusGeometry(1.0, 0.18, 5, 16)
+    foam.rotateX(Math.PI / 2)
+    foam.translate(hx + side.x * 6.9, foot + 0.12, hz + side.z * 6.9)
+    hill.push(painted(foam, 0xf4fbff))
+    for (let k = 0; k < 6; k++) {
+      const a = (k / 6) * Math.PI * 2
+      hill.push(painted(new THREE.DodecahedronGeometry(0.45 + (k % 2) * 0.2, 0).translate(fx + Math.cos(a) * 2.4, foot + 0.15, fz + Math.sin(a) * 2.4), 0x8a857c))
+    }
+    clear.push({ x: fx, z: fz, r: 3.5 })
+  }
+
+  // ── the avenue: a path of torii from the street to the house's gate, ponds either side ─
+  if (gate) {
+    const dir = new THREE.Vector3(gate.x, 0, gate.z).normalize()
+    const side = new THREE.Vector3(-dir.z, 0, dir.x)
+    const from = Math.hypot(gate.x, gate.z) + 4.6
+    const to = r0 - 0.6
+    if (to - from > 3) {
+      for (let d = from; d < to; d += 0.9) {
+        const x = dir.x * d
+        const z = dir.z * d
+        const slab = new THREE.BoxGeometry(2.2, 0.08, 0.86)
+        slab.rotateY(-Math.atan2(dir.z, dir.x) + Math.PI / 2)
+        slab.translate(x, terrainHeight(x, z, planet) + 0.05, z)
+        hill.push(painted(slab, 0xcfc6b5))
+      }
+      for (let d = from + 0.8; d < to - 0.5; d += 2.2) {
+        const x = dir.x * d
+        const z = dir.z * d
+        const t = torii(2.0, 2.5)
+        t.rotateY(-Math.atan2(dir.z, dir.x) + Math.PI / 2)
+        t.translate(x, terrainHeight(x, z, planet), z)
+        hill.push(t)
+      }
+      // Ponds either side, each with a little red bridge and lanterns at the path's edge.
+      const midD = (from + to) / 2
+      for (const s of [-1, 1]) {
+        const px = dir.x * midD + side.x * s * 3.6
+        const pz = dir.z * midD + side.z * s * 3.6
+        const pond = new THREE.CircleGeometry(2.0, 28)
+        pond.rotateX(-Math.PI / 2)
+        pond.scale(1, 1, 1.5)
+        pond.rotateY(-Math.atan2(dir.z, dir.x))
+        pond.translate(px, terrainHeight(px, pz, planet) + 0.07, pz)
+        riverParts.push(painted(pond, 0x3f8aa3))
+        const rim = new THREE.TorusGeometry(2.0, 0.12, 5, 28)
+        rim.rotateX(Math.PI / 2)
+        rim.scale(1, 1, 1.5)
+        rim.rotateY(-Math.atan2(dir.z, dir.x))
+        rim.translate(px, terrainHeight(px, pz, planet) + 0.1, pz)
+        hill.push(painted(rim, 0x8e887c))
+        const lx = dir.x * (midD - 2.5) + side.x * s * 1.6
+        const lz = dir.z * (midD - 2.5) + side.z * s * 1.6
+        const l = lanternBase.clone()
+        l.translate(lx, terrainHeight(lx, lz, planet), lz)
+        flora.push(l)
+        clear.push({ x: px, z: pz, r: 3.2 })
+      }
+      for (let d = from; d < to; d += 3) clear.push({ x: dir.x * d, z: dir.z * d, r: 2.2 })
+    }
+  }
 
   // ── the skyline: Tokyo's towers on the horizon behind the usual view ────────────────
   for (let i = 0; i < 26; i++) {

@@ -19,8 +19,8 @@ const GLASS = 0x7fc4e0
 const PLASTER = 0xf4f1ea
 const STONE_BASE = 0x8c8780
 const TIMBER = 0x3b2a24
-const ROOF = 0x3a4256
-const ROOF_EDGE = 0x2a3040
+const ROOF = 0x403d41
+const ROOF_EDGE = 0x2a2729
 const GOLD = 0xe0b040
 const WOOD_RED = 0xb4432e
 const SHOJI = 0xffd9a0
@@ -54,11 +54,11 @@ export class Ship {
   }
 
   /**
-   * Maxa HQ: a castle keep (tenshu) where the whole class lives — the building every agent
-   * walks out of and back into. Stone base, three white storeys under sweeping slate roofs,
-   * gold ridge ornaments. The front door opens onto a timber balcony at the height the old
-   * airlock had, so the stairs below it, and every walking route that uses them, are
-   * unchanged.
+   * Maxa HQ: the grand gate of the ryokan (a two-storey sanmon) — where everybody comes in
+   * and goes home. Vermilion pillars on a stone plinth, a skirt roof, an upper hall with the
+   * house's gold emblem, and a broad sweeping roof with gold fish on the ridge. The upper
+   * hall's door opens onto a balcony at the height the old airlock had, so the stairs down
+   * from it, and every walking route that uses them, are unchanged.
    */
   _buildHull() {
     const parts = []
@@ -67,74 +67,68 @@ export class Ship {
       parts.push(geo.index ? geo.toNonIndexed() : geo)
       colors.push(new THREE.Color(color))
     }
-    const keepBox = (hw, hd, y0, y1, color) => {
-      const g = new THREE.BoxGeometry(hw * 2, y1 - y0, hd * 2)
-      g.translate(0, (y0 + y1) / 2, 0)
+    const block = (w, h, d, x, y, z, color) => {
+      const g = new THREE.BoxGeometry(w, h, d)
+      g.translate(x, y + h / 2, z)
       push(g, color)
     }
-    // A hip roof as a four-sided frustum: wide eaves, short ridge.
-    const roof = (half, y, h, top = 0.25) => {
-      const g = new THREE.CylinderGeometry(half * top, half, h, 4, 1)
+    // A hip roof as a four-sided frustum: wide eaves, short ridge, with a fascia under it.
+    const roof = (w, d, y, h, top = 0.3) => {
+      const g = new THREE.CylinderGeometry(0.5 * top, 0.5, h, 4, 1)
       g.rotateY(Math.PI / 4)
-      g.scale(Math.SQRT2, 1, Math.SQRT2)
+      g.scale(w * Math.SQRT2, 1, d * Math.SQRT2)
       g.translate(0, y + h / 2, 0)
       push(g, ROOF)
-      const eave = new THREE.BoxGeometry(half * 2 + 0.1, 0.12, half * 2 + 0.1)
-      eave.translate(0, y + 0.02, 0)
-      push(eave, ROOF_EDGE)
+      block(w + 0.1, 0.14, d + 0.1, 0, y - 0.04, 0, ROOF_EDGE)
     }
 
-    // Ishigaki: the battered stone base.
-    const base = new THREE.CylinderGeometry(2.25, 2.75, 2.4, 4, 1)
-    base.rotateY(Math.PI / 4)
-    base.scale(Math.SQRT2 * 0.72, 1, Math.SQRT2 * 0.72)
-    base.translate(0, 1.2, 0)
-    push(base, STONE_BASE)
+    // The plinth: two steps of dressed stone.
+    block(7.2, 0.3, 5.4, 0, 0, 0, STONE_BASE)
+    block(6.6, 0.25, 4.8, 0, 0.3, 0, 0xa8a296)
 
-    keepBox(1.75, 1.75, 2.4, 3.95, PLASTER)
-    // Dark timber bands and corner posts, the way a keep's white walls are framed.
-    keepBox(1.8, 1.8, 2.4, 2.55, TIMBER)
-    for (const x of [-1.72, 1.72]) {
-      for (const z of [-1.72, 1.72]) {
-        const post = new THREE.BoxGeometry(0.16, 1.5, 0.16)
-        post.translate(x, 3.2, z)
-        push(post, TIMBER)
+    // Lower storey: vermilion pillars, front and back, and the beams over them.
+    for (const x of [-2.6, -1.3, 1.3, 2.6]) {
+      for (const z of [-1.6, 1.6]) {
+        const p = new THREE.CylinderGeometry(0.17, 0.19, 2.45, 10)
+        p.translate(x, 0.55 + 1.22, z)
+        push(p, WOOD_RED)
       }
     }
-    roof(2.45, 3.95, 0.7)
+    block(6.0, 0.22, 0.24, 0, 2.75, 1.6, WOOD_RED)
+    block(6.0, 0.22, 0.24, 0, 2.75, -1.6, WOOD_RED)
+    // The upper floor slab, and the skirt roof round it.
+    block(6.0, 0.24, 3.6, 0, 2.9, -0.1, TIMBER)
+    roof(7.4, 5.2, 2.72, 0.42, 0.78)
 
-    keepBox(1.25, 1.25, 4.3, 5.35, PLASTER)
-    roof(1.85, 5.35, 0.65)
-    keepBox(0.85, 0.85, 5.65, 6.4, PLASTER)
-    roof(1.4, 6.4, 0.85, 0.35)
+    // Upper hall: white plaster between vermilion posts, the gold emblem over the door.
+    block(4.6, 1.45, 3.0, 0, 3.14, -0.25, PLASTER)
+    for (const x of [-2.3, -0.75, 0.75, 2.3]) block(0.16, 1.45, 0.16, x, 3.14, 1.25, WOOD_RED)
+    block(4.7, 0.16, 0.18, 0, 4.48, 1.25, WOOD_RED)
+    const emblem = new THREE.CylinderGeometry(0.42, 0.42, 0.08, 24)
+    emblem.rotateX(Math.PI / 2)
+    emblem.translate(0, 4.1, 1.32)
+    push(emblem, GOLD)
+    const star = new THREE.CylinderGeometry(0.22, 0.22, 0.1, 5)
+    star.rotateX(Math.PI / 2)
+    star.translate(0, 4.1, 1.37)
+    push(star, 0xc0392b)
 
-    // Shachihoko: the gold fish at each end of the top ridge.
-    for (const x of [-0.42, 0.42]) {
-      const fish = new THREE.ConeGeometry(0.13, 0.42, 6)
+    // The great roof, and the gold fish at either end of its ridge.
+    roof(7.8, 5.6, 4.6, 1.35, 0.32)
+    for (const x of [-1.15, 1.15]) {
+      const fish = new THREE.ConeGeometry(0.14, 0.5, 6)
       fish.rotateZ(x > 0 ? 0.5 : -0.5)
-      fish.translate(x, 7.38, 0)
+      fish.translate(x, 6.12, 0)
       push(fish, GOLD)
     }
 
-    // The front door and its balcony: dark gate in a timber frame, a deck to step out on.
-    const frame = new THREE.BoxGeometry(1.5, 1.45, 0.12)
-    frame.translate(0, 3.1, 1.78)
-    push(frame, TIMBER)
-    const deck = new THREE.BoxGeometry(2.2, 0.14, 1.05)
-    deck.translate(0, 2.98, 2.25)
-    push(deck, WOOD_RED)
-    for (const x of [-1.05, 1.05]) {
-      const rail = new THREE.BoxGeometry(0.08, 0.45, 1.05)
-      rail.translate(x, 3.25, 2.25)
-      push(rail, WOOD_RED)
-      const leg = new THREE.BoxGeometry(0.12, 2.9, 0.12)
-      leg.translate(x, 1.5, 2.7)
-      push(leg, TIMBER)
+    // The balcony the upper door opens onto, railed, over the top of the stairs.
+    block(2.4, 0.14, 1.25, 0, 2.91, 2.2, WOOD_RED)
+    for (const x of [-1.15, 1.15]) {
+      block(0.08, 0.45, 1.25, x, 3.05, 2.2, WOOD_RED)
     }
-    // The class banner over the door, in the colony's red.
-    const banner = new THREE.BoxGeometry(1.1, 0.34, 0.05)
-    banner.translate(0, 3.98 - 0.25, 1.83)
-    push(banner, TRIM)
+    // The house's banner over the door, in its red.
+    block(1.2, 0.36, 0.05, 0, 3.6, 1.29, TRIM)
 
     const merged = mergeWithColors(parts, colors)
     this.hull = new THREE.Mesh(merged, hullMaterial())
@@ -142,16 +136,16 @@ export class Ship {
     this.hull.receiveShadow = true
     this.group.add(this.hull)
     // The legs used to set this; the lanterns and the apron are still laid out from it.
-    this.footRadius = 2.9
+    this.footRadius = 3.6
 
     const opening = new THREE.Mesh(
-      new THREE.PlaneGeometry(1.2, 1.25),
+      new THREE.PlaneGeometry(1.2, 1.15),
       new THREE.MeshBasicMaterial({ color: 0x1a0f0a, toneMapped: false })
     )
-    opening.position.set(0, 3.08, 1.85)
+    opening.position.set(0, 3.05, 1.26)
     this.group.add(opening)
 
-    // Shoji windows on every face of the upper storeys: warm paper that glows at night.
+    // Shoji windows along the upper hall: warm paper that glows at night.
     const glassParts = []
     const glassColors = []
     const pane = (w, h, x, y, z, ry) => {
@@ -161,16 +155,9 @@ export class Ship {
       glassParts.push(g)
       glassColors.push(new THREE.Color(SHOJI))
     }
-    for (let i = 0; i < 4; i++) {
-      const ry = (i * Math.PI) / 2
-      const s = Math.sin(ry)
-      const c = Math.cos(ry)
-      for (const off of [-0.45, 0.45]) {
-        pane(0.5, 0.45, c * off + s * 1.27, 4.85, -s * off + c * 1.27, ry)
-      }
-      pane(0.6, 0.35, s * 0.87, 6.05, c * 0.87, ry)
-      if (i !== 0) pane(0.9, 0.5, s * 1.77, 3.3, c * 1.77, ry)
-    }
+    for (const x of [-1.55, 1.55]) pane(1.0, 0.7, x, 3.85, 1.26, 0)
+    for (const s of [-1, 1]) for (const z of [-0.9, 0.4]) pane(0.9, 0.6, s * 2.31, 3.85, z, (s * Math.PI) / 2)
+    pane(3.6, 0.6, 0, 3.85, -1.76, Math.PI)
     this.glassMaterial = new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: true, side: THREE.DoubleSide })
     this.glass = new THREE.Mesh(mergeWithColors(glassParts, glassColors), this.glassMaterial)
     this.group.add(this.glass)
@@ -234,7 +221,7 @@ export class Ship {
     // Beacon on the mast.
     this.beaconMaterial = new THREE.MeshBasicMaterial({ color: 0xff5a4a, toneMapped: true })
     this.beacon = new THREE.Mesh(new THREE.SphereGeometry(0.19, 10, 8), this.beaconMaterial)
-    this.beacon.position.set(0, 7.55, 0)
+    this.beacon.position.set(0, 6.45, 0)
     this.group.add(this.beacon)
 
     // Landing lights ringing the pad.

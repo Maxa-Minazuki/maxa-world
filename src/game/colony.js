@@ -437,7 +437,8 @@ export class Colony {
       }
       return
     }
-    let extent = Math.hypot(ship.x, ship.z) + 6
+    // Room past the gate for the avenue of torii and its ponds (see buildTown).
+    let extent = Math.hypot(ship.x, ship.z) + 17
     for (const plot of this.plotOrder) {
       for (const local of plot.localCenters) {
         extent = Math.max(extent, Math.hypot(plot.center.x + local.x, plot.center.z + local.z) + 7)
