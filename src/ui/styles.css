@@ -782,10 +782,11 @@ body {
   color: #ffc14d;
 }
 .stat.blocked {
-  color: #e88b8b;
+  color: #ff6f62;
 }
 .stat.done {
-  color: #e6c67f;
+  /* Done is a calm silver-mint: amber is taken by "needs you". */
+  color: #b9e8d8;
 }
 .stat.idle {
   color: #b6b5be;
@@ -1237,10 +1238,10 @@ body {
   color: #ffc14d;
 }
 .side .thread.blocked {
-  color: #e88b8b;
+  color: #ff6f62;
 }
 .side .thread.done {
-  color: #e6c67f;
+  color: #b9e8d8;
 }
 .side .thread.idle {
   color: #7c7b86;

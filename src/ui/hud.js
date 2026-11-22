@@ -1445,7 +1445,7 @@ const TEMPLATE = `
     <div style="margin-top:16px">
       <div class="legend-row"><i class="badge" style="background:#3a2a10;color:#ffc14d">?</i> waiting on your reply — click to open the thread</div>
       <div class="legend-row"><i class="badge" style="background:#3d1c1c;color:#e88b8b">!</i> the session hit an error</div>
-      <div class="legend-row"><i class="badge" style="background:#332b12;color:#e6c67f">✓</i> its pull request landed</div>
+      <div class="legend-row"><i class="badge" style="background:#173029;color:#b9e8d8">✓</i> its pull request landed</div>
       <div class="legend-row"><i class="badge" style="background:#1d1f2e;color:#a9a8c0">z</i> nothing for three days</div>
     </div>
     <div style="margin-top:18px;display:flex;justify-content:flex-end">

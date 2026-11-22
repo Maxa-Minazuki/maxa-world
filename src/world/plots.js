@@ -22,9 +22,15 @@ import { DECOR } from './office-decor.js'
  * repo lands where you are already looking and quiet ones ring the edge.
  */
 
+/**
+ * Maxa World: one colour per department, used everywhere it appears — the sidebar swatch,
+ * the plate's dot, the kerb, the roof tiles and a breath of the tatami. Status owns red
+ * (blocked), amber (needs you) and green (working), so no department may be any of those:
+ * the palette is blues, violets, magentas and cyans only.
+ */
 export const PLOT_PALETTE = [
-  0xc96442, 0x4f9a63, 0x4f7ec9, 0xb8942a, 0x8b5cc9, 0xc94f8b,
-  0x3fa8a0, 0xc97f4f, 0x6f8f4f, 0x5c7fc9, 0xc95c5c, 0x7f6fc9,
+  0x4f7ec9, 0x8b5cc9, 0xc94f9e, 0x2f9fc4, 0x6a5acd, 0xb46fd6,
+  0x2f7fd8, 0xd46aa8, 0x5c6bc0, 0x4fb3c9, 0x9a7fc9, 0xa04fb0,
 ]
 
 /** Hex size, centre to corner. Cells tile exactly at this radius. */
@@ -444,7 +450,7 @@ export class Plot {
     // at the plot boundary just looks like a hole.
     // Maxa World: pale, warm stone paving — a street in spring rather than a metal deck —
     // carrying just a breath of the department's accent so neighbouring zones still differ.
-    const color = new THREE.Color(0xffffff).lerp(new THREE.Color(this.accent), 0.1)
+    const color = new THREE.Color(0xffffff).lerp(new THREE.Color(this.accent), 0.16)
     // Maxa World: the ryokan's rooms are floored with tatami rather than a riveted metal deck.
     const plate = tatamiSurface()
     this.deck = new THREE.Mesh(
@@ -535,7 +541,8 @@ export class Plot {
     }
     const WOOD = 0x4a3428
     const DECK = 0x9a6a44
-    const TILE_ROOF = 0x46423f
+    // The roof tiles carry the department's colour, so a room reads as its repo from the air.
+    const TILE_ROOF = new THREE.Color(0x46423f).lerp(new THREE.Color(this.accent), 0.5).getHex()
     const RIDGE = 0x2f2b29
     const placeOnEdge = (geo, angle, radial, y) => {
       geo.rotateY(-angle)
