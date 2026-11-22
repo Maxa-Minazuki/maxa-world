@@ -22,6 +22,9 @@ import {
  * when you have pulled the camera right out.
  */
 
+/** An urgent badge's size, against 0.126 for the rest: about 1.8×. */
+const URGENT_SIZE = 0.21
+
 const COLS = 4
 const ROWS = 2
 
@@ -42,8 +45,10 @@ export const BADGE = {
 
 /** HDR badge tint, tone-mapped with the scene after bloom and depth of field. */
 const BADGE_COLOR = {
-  0: [0.42, 1.35, 2.9],
-  1: [2.9, 0.6, 0.5],
+  // Maxa World: "need you" is amber and "blocked" red — the two colours on screen that mean
+  // you — and neither is used by any department.
+  0: [3.0, 1.75, 0.3],
+  1: [3.0, 0.45, 0.4],
   2: [0.4, 1.9, 0.95],
   3: [1.5, 2.4, 0.8],
   4: [2.5, 1.9, 0.65],
@@ -222,8 +227,9 @@ export class Indicators {
       frames[n * 2] = (badge % COLS) / COLS
       frames[n * 2 + 1] = 1 - (Math.floor(badge / COLS) + 1) / ROWS
 
-      // Urgent badges breathe a little so they pull the eye across a busy colony.
-      sizes[n] = urgent ? 0.166 + Math.sin(elapsed * 4.2 + agent.phase) * 0.013 : 0.126
+      // Urgent badges are nearly twice the size of the rest and breathe — 1 to 1.15 and back
+      // every 1.2 s — so they pull the eye across a busy colony.
+      sizes[n] = urgent ? URGENT_SIZE * (1.075 + 0.075 * Math.sin((elapsed * Math.PI * 2) / 1.2 + agent.phase)) : 0.126
       fades[n] = FADE_BY_BADGE[badge] ?? 1
 
       // Handed to the picker so a click can hit the bubble itself rather than the head under

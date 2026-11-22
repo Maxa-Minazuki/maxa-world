@@ -527,7 +527,7 @@ export class Hud {
   setLegend(projects, activeName = null, hidden = [], folded = [], offMap = []) {
     this._legendArgs = [projects, activeName, hidden, folded, offMap]
     const signature =
-      projects.map((p) => `${p.name}:${p.count}:${p.accent}:${p.urgent ? 1 : 0}`).join('|') +
+      projects.map((p) => `${p.name}:${p.count}:${p.accent}:${p.urgent ? 1 : 0}:${p.blocked ? 1 : 0}`).join('|') +
       `~${activeName}~` +
       hidden.map((p) => `${p.name}:${p.count}`).join('|') +
       `~${folded.length}~` +
@@ -546,7 +546,7 @@ export class Hud {
       b.innerHTML =
         `<i class="swatch" style="background:${hex(p.accent)};color:${hex(p.accent)}"></i>` +
         `<span class="n">${escapeHtml(p.name)}</span>` +
-        (p.urgent ? '<i class="alarm"></i>' : '') +
+        (p.urgent ? `<i class="alarm${p.blocked ? ' blocked' : ''}" title="${p.blocked ? 'something is stuck' : 'somebody needs you'}"></i>` : '') +
         `<span class="count">${p.count}</span>`
       b.addEventListener('click', () => this.actions.pickProject?.(p.name))
       wrap.appendChild(b)
@@ -1443,9 +1443,9 @@ const TEMPLATE = `
     </div>
     <p class="sub" style="margin-top:10px">N, J and B stay in the open zone; add ⇧ to jump to the other zones instead.</p>
     <div style="margin-top:16px">
-      <div class="legend-row"><i class="badge" style="background:#1a2b46;color:#8fb4ee">?</i> waiting on your reply — click to open the thread</div>
-      <div class="legend-row"><i class="badge" style="background:#3d1c1c;color:#e88b8b">!</i> the session hit an error</div>
+      <div class="legend-row"><i class="badge" style="background:#3a2a10;color:#ffc14d">?</i> waiting on your reply — click to open the thread</div>
       <div class="legend-row"><i class="badge" style="background:#16301f;color:#7fd39a">⚒</i> running right now, building</div>
+      <div class="legend-row"><i class="badge" style="background:#3d1c1c;color:#e88b8b">!</i> the session hit an error</div>
       <div class="legend-row"><i class="badge" style="background:#332b12;color:#e6c67f">✓</i> its pull request landed</div>
       <div class="legend-row"><i class="badge" style="background:#1d1f2e;color:#a9a8c0">z</i> nothing for three days</div>
     </div>

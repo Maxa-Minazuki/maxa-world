@@ -779,7 +779,7 @@ body {
   color: #7fd39a;
 }
 .stat.waiting {
-  color: #8fb4ee;
+  color: #ffc14d;
 }
 .stat.blocked {
   color: #e88b8b;
@@ -974,9 +974,15 @@ body {
   width: 6px;
   height: 6px;
   border-radius: 50%;
-  background: var(--blue);
+  background: #ffb02e;
+  box-shadow: 0 0 8px #ffb02e;
   flex: none;
-  animation: pulse 1.4s ease-in-out infinite;
+  animation: pulse 1.2s ease-in-out infinite;
+}
+
+.side .alarm.blocked {
+  background: #ff4a3d;
+  box-shadow: 0 0 8px #ff4a3d;
 }
 
 /* ── the repo you drilled into ──────────────────────────────────────────────────── */
@@ -1228,7 +1234,7 @@ body {
   color: #7fd39a;
 }
 .side .thread.waiting {
-  color: #8fb4ee;
+  color: #ffc14d;
 }
 .side .thread.blocked {
   color: #e88b8b;
@@ -1803,3 +1809,4 @@ kbd {
 .stat[hidden] {
   display: none;
 }
+

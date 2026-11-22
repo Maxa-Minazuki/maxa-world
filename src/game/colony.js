@@ -12,6 +12,7 @@ import { bendPoint } from '../core/curve.js'
 import { Sky } from '../world/sky.js'
 import { buildTown } from '../world/town.js'
 import { buildCourtyard } from '../world/courtyard.js'
+import { Beacons } from '../world/beacons.js'
 import {
   Plot,
   allocateCells,
@@ -184,6 +185,7 @@ export class Colony {
     // later silently starves the badges — the one `?` that wants you being the thing that goes
     // missing. A badge is a single quad; the spare instances cost almost nothing.
     this.indicators = new Indicators(scene, settings, MAX_AGENT_CAP)
+    this.beacons = new Beacons(scene)
     this.particles = new Particles(scene, settings)
     this.scaffolds = new Scaffolds(scene, 320)
     // Birds, butterflies, fish and the cargo drones: the life that carries no information.
@@ -663,6 +665,7 @@ export class Colony {
 
     this.threads = new Map(live.map((t) => [t.id, t]))
     this.urgentPlots = urgent
+    this._syncBeacons()
     this.activePlots = active
     this._rebuildNavigation()
     for (const member of roster) {
@@ -1200,6 +1203,7 @@ export class Colony {
       sound: (name, x, y, z) => this.onSound?.(name, x, y, z),
     }))
     this._updatePlots(night, elapsed)
+    this.beacons.update(elapsed, night)
     this._updateScaffolds()
     this._updateLabels(dt)
     this.reflections.update(dt, focus || this.sky.focus, this.camera)
@@ -1348,6 +1352,25 @@ export class Colony {
     }
   }
 
+  /** A light column over each department where somebody needs you; red wins over amber. */
+  _syncBeacons() {
+    const sites = []
+    for (const plot of this.plotOrder) {
+      const c = plot.counts
+      if (!c || !(c.blocked || c.waiting)) continue
+      const p = plot.center
+      sites.push({
+        x: p.x,
+        y: p.y + 0.46,
+        z: p.z,
+        status: c.blocked ? 'blocked' : 'waiting',
+        reach: PLOT_CELL * 0.85,
+        phase: (sites.length * 0.37) % 1,
+      })
+    }
+    this.beacons.setSites(sites)
+  }
+
   _updatePlots(night, elapsed) {
     const urgent = this.urgentPlots
     for (const plot of this.plotOrder) plot.setNight(night, urgent?.has(plot.id) ?? false, elapsed)
@@ -1422,6 +1445,7 @@ export class Colony {
     this.ship.dispose()
     this.astronauts.dispose()
     this.indicators.dispose()
+    this.beacons.dispose()
     this.particles.dispose()
     this.scaffolds.dispose()
     disposeTree(this.worldGroup)

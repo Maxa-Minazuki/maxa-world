@@ -1316,7 +1316,9 @@ function chimeForNewWaiting(list, archivedSet, hiddenSet) {
   const waiting = new Set()
   for (const t of list) {
     if (archivedSet.has(t.id) || hiddenSet.has(t.project)) continue
-    if (statusFor(t, now) === 'waiting') waiting.add(t.id)
+    // Blocked rings the same quiet bell as waiting: both want you.
+    const status = statusFor(t, now)
+    if (status === 'waiting' || status === 'blocked') waiting.add(t.id)
   }
   if (seenFirstRoster) {
     for (const id of waiting) {
