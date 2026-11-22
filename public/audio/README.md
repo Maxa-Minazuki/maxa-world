@@ -23,3 +23,21 @@ cuts a `[start, end]` window in seconds.
 This folder is gitignored apart from this file, because sample libraries — Splice included —
 license their sounds for use *in* a work, not for redistribution on their own. Sounds under
 CC0 are fine to commit; add them to `CREDITS.md` if you do.
+
+## Background music (Maxa World)
+
+List tracks under `"music"` in the same `manifest.json`; they play one after another, round
+and round (a single track loops). Volume is **Settings → Music**; the sound button (M) and
+hiding the tab pause it.
+
+```json
+{
+  "sounds": {},
+  "music": [
+    { "file": "audio/music/my-track.mp3", "title": "Artist — Title" }
+  ]
+}
+```
+
+Music you bought or downloaded is licensed to you, not to the repository — keep it here,
+where git ignores it.

@@ -186,6 +186,8 @@ const DEFAULTS = {
   masterVolume: 0.6,
   ambienceVolume: 0.8,
   effectsVolume: 0.8,
+  // Maxa World: background music from audio/manifest.json, if you have put any there.
+  musicVolume: 0.35,
 
   // Behaviour
   autoQuality: true, // drop render scale when frames get expensive

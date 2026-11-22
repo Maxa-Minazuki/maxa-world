@@ -134,6 +134,11 @@ export class Ambience {
           .then((r) => (r.ok ? r.json() : null))
           .then((m) => {
             if (m && m.sounds && typeof m.sounds === 'object') this._manifest = m
+            // Maxa World: background music, listed under "music" in the same manifest.
+            if (m && Array.isArray(m.music)) {
+              this._tracks = m.music.filter((t) => t && typeof t.file === 'string')
+              if (this.ctx) this._startMusic()
+            }
           })
           .catch(() => {})
       } catch {}
@@ -330,6 +335,11 @@ export class Ambience {
     this._unsub?.()
     this._unsub = null
     this._dropGestureListeners()
+    if (this._music) {
+      this._music.pause()
+      this._music.removeAttribute('src')
+      this._music = null
+    }
     if (this._onVisibility && typeof document !== 'undefined') {
       document.removeEventListener('visibilitychange', this._onVisibility)
       this._onVisibility = null
@@ -361,7 +371,7 @@ export class Ambience {
 
   _onSettings(changed) {
     if (changed.has('sound')) this.setEnabled(this._flag('sound', true))
-    if (changed.has('masterVolume') || changed.has('ambienceVolume') || changed.has('effectsVolume')) this._applyVolumes()
+    if (changed.has('masterVolume') || changed.has('ambienceVolume') || changed.has('effectsVolume') || changed.has('musicVolume')) this._applyVolumes()
   }
 
   _buildMixer() {
@@ -396,12 +406,73 @@ export class Ambience {
     this.master = master
     this.ambienceBus = ambienceBus
     this.effectsBus = effectsBus
+
+    // Maxa World: music has its own fader into the master, so the mute button, the tab
+    // going to the background and the master volume all apply to it like any other sound.
+    const musicBus = ctx.createGain()
+    musicBus.gain.value = this._vol('musicVolume', 0.35)
+    musicBus.connect(master)
+    this.musicBus = musicBus
+    this._startMusic()
+  }
+
+  /**
+   * Maxa World: plays the tracks listed under "music" in audio/manifest.json, one after the
+   * other, round and round. The files themselves are yours and stay out of the repository
+   * (public/audio is gitignored). Streams through an <audio> element, so a long track is
+   * never decoded into memory whole. No tracks listed: nothing happens.
+   */
+  _startMusic() {
+    if (this._music || !this.musicBus || !this._tracks?.length || typeof Audio === 'undefined') return
+    const el = new Audio()
+    el.preload = 'auto'
+    el.crossOrigin = 'anonymous'
+    this._music = el
+    this._trackIndex = 0
+    try {
+      this.ctx.createMediaElementSource(el).connect(this.musicBus)
+    } catch {
+      this._music = null
+      return
+    }
+    el.addEventListener('ended', () => this._playTrack(this._trackIndex + 1))
+    el.addEventListener('error', () => {
+      if (this._tracks.length > 1) this._playTrack(this._trackIndex + 1)
+    })
+    this._playTrack(0)
+  }
+
+  _playTrack(i) {
+    const el = this._music
+    if (!el) return
+    this._trackIndex = i % this._tracks.length
+    const track = this._tracks[this._trackIndex]
+    el.src = BASE_URL + track.file
+    // A single track simply loops.
+    el.loop = this._tracks.length === 1
+    this.nowPlaying = track.title || track.file
+    if (this._enabled) el.play()?.catch?.(() => {})
+  }
+
+  /** Pause the stream itself while muted, so a muted tab is not decoding a song. */
+  _syncMusic() {
+    const el = this._music
+    if (!el) return
+    if (this._enabled && this._visible) {
+      if (el.paused) el.play()?.catch?.(() => {})
+    } else if (!el.paused) {
+      // After the mute ramp, so it does not click off.
+      setTimeout(() => {
+        if (!(this._enabled && this._visible)) el.pause()
+      }, 400)
+    }
   }
 
   _applyMute() {
     if (!this.mute) return
     const target = this._enabled && this._visible ? 1 : 0
     this.mute.gain.setTargetAtTime(target, this.ctx.currentTime, 0.12)
+    this._syncMusic()
   }
 
   _applyVolumes() {
@@ -410,6 +481,7 @@ export class Ambience {
     this.master.gain.setTargetAtTime(this._vol('masterVolume', 0.6), now, 0.05)
     this.ambienceBus.gain.setTargetAtTime(this._vol('ambienceVolume', 0.8), now, 0.05)
     this.effectsBus.gain.setTargetAtTime(this._vol('effectsVolume', 0.8), now, 0.05)
+    this.musicBus?.gain.setTargetAtTime(this._vol('musicVolume', 0.35), now, 0.05)
   }
 
   _wake() {
