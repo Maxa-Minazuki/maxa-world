@@ -259,3 +259,72 @@ function mulberry(seed) {
     return ((t ^ (t >>> 14)) >>> 0) / 4294967296
   }
 }
+
+let wood = null
+
+/**
+ * Maxa World's office floor: warm wooden boards, laid in staggered courses with a grain
+ * running along each one. Authored light, so the department's accent can tint it without
+ * turning it muddy; the height field carries the gaps between boards for the normal map.
+ */
+export function woodFloorSurface(size = 512) {
+  if (wood) return wood
+  const albedo = canvas(size)
+  const height = canvas(size)
+  const a = albedo.ctx
+  const h = height.ctx
+  const rand = mulberry(0x7a11)
+  a.fillStyle = '#d9b48a'
+  a.fillRect(0, 0, size, size)
+  h.fillStyle = '#808080'
+  h.fillRect(0, 0, size, size)
+
+  const rows = 8
+  const rowH = size / rows
+  const gap = Math.max(2, Math.round(size / 220))
+  for (let r = 0; r < rows; r++) {
+    const y = r * rowH
+    // Boards of uneven length, staggered row to row so no seam lines up with the next.
+    let x = -rand() * size * 0.5
+    while (x < size) {
+      const len = size * (0.35 + rand() * 0.4)
+      const tone = rand()
+      const base = [214 + tone * 22, 176 + tone * 20, 132 + tone * 16].map((v) => Math.round(v - 10))
+      for (const off of [0, size]) {
+        const bx = x - off
+        a.fillStyle = `rgb(${base[0]},${base[1]},${base[2]})`
+        a.fillRect(bx + gap, y + gap, len - gap * 2, rowH - gap * 2)
+        // Grain: a few long, faintly darker strokes wandering along the board.
+        for (let g = 0; g < 7; g++) {
+          a.strokeStyle = `rgba(120, 78, 46, ${0.08 + rand() * 0.1})`
+          a.lineWidth = 1 + rand() * 1.5
+          const gy = y + gap + rand() * (rowH - gap * 2)
+          a.beginPath()
+          a.moveTo(bx + gap, gy)
+          a.bezierCurveTo(bx + len * 0.3, gy + (rand() - 0.5) * 6, bx + len * 0.6, gy + (rand() - 0.5) * 6, bx + len - gap, gy + (rand() - 0.5) * 4)
+          a.stroke()
+        }
+        // A knot now and then.
+        if (rand() < 0.25) {
+          a.fillStyle = 'rgba(110, 70, 40, 0.35)'
+          dot(a, bx + len * (0.2 + rand() * 0.6), y + rowH * (0.3 + rand() * 0.4), 2 + rand() * 3)
+        }
+        // The board's end, cut into the height field.
+        h.fillStyle = '#3c3c3c'
+        h.fillRect(bx, y, gap, rowH)
+      }
+      x += len
+    }
+    h.fillStyle = '#3c3c3c'
+    h.fillRect(0, y, size, gap)
+    a.fillStyle = 'rgba(90, 58, 34, 0.55)'
+    a.fillRect(0, y, size, gap)
+  }
+
+  wood = {
+    map: texture(albedo.el, THREE.SRGBColorSpace),
+    normalMap: normalFrom(height, 1.2),
+    roughnessMap: texture(albedo.el, THREE.NoColorSpace),
+  }
+  return wood
+}

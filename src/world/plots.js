@@ -1,12 +1,13 @@
 import * as THREE from 'three'
 import * as BufferGeometryUtils from 'three/addons/utils/BufferGeometryUtils.js'
-import { DECK_TEXTURE_SCALE, KERB_UV, deckSurface, kerbSurface } from './surfaces.js'
+import { DECK_TEXTURE_SCALE, KERB_UV, deckSurface, kerbSurface, woodFloorSurface } from './surfaces.js'
 import { atlasTexture, hasPart, part } from './kit.js'
 import { mulberry } from './planet.js'
 import { withCurve } from '../core/curve.js'
 import { OVERLAY_LAYER } from '../core/engine.js'
 import { BUILDING_RADIUS } from './buildings.js'
 import { HEX_DIRS, SHIP_CELL, ORIGIN, POOL_RINGS, cellKey as key, hexDistance, isConnected } from './plot-move.js'
+import { DECOR } from './office-decor.js'
 
 /**
  * Project plots — the fenced-off sections of the map, one per repo.
@@ -60,6 +61,8 @@ const DECK_SKIRT = 0.4
 const DECK_HEIGHT = DECK_TOP + DECK_SKIRT
 /** Building slots per cell: one in the middle and six around it. */
 const SLOTS_PER_CELL = 7
+/** Maxa World's workstations are far more compact than the kit buildings BUILDING_RADIUS was sized for. */
+const WORKSTATION_RADIUS = 1.35
 const MAX_CELLS = 9
 
 /**
@@ -438,8 +441,9 @@ export class Plot {
     // at the plot boundary just looks like a hole.
     // Maxa World: pale, warm stone paving — a street in spring rather than a metal deck —
     // carrying just a breath of the department's accent so neighbouring zones still differ.
-    const color = new THREE.Color(0xd9cfc0).lerp(new THREE.Color(this.accent), 0.12).multiplyScalar(1.9)
-    const plate = deckSurface()
+    const color = new THREE.Color(0xffffff).lerp(new THREE.Color(this.accent), 0.1)
+    // Maxa World: an office floor of wooden boards rather than a riveted metal deck.
+    const plate = woodFloorSurface()
     this.deck = new THREE.Mesh(
       geo,
       new THREE.MeshStandardMaterial({
@@ -552,8 +556,8 @@ export class Plot {
    * Seeded off the plot's own name, so a repo's yard is laid out the same on every reload.
    */
   _buildClutter() {
-    const props = ['containers_A', 'containers_B', 'containers_C', 'containers_D', 'cargo_A', 'cargo_B', 'cargo_A_packed', 'cargo_B_packed', 'lights']
-    if (!props.every((n) => hasPart(n))) return
+    // Maxa World: office furniture rather than cargo — see office-decor.js.
+    const props = Object.keys(DECOR)
 
     const rand = mulberry(hashString(this.id) + 17)
     const parts = []
@@ -566,17 +570,15 @@ export class Plot {
       // ring slots are clear — and so is the strip inside the kerb, past every slot.
       const spots = []
       for (let i = 0; i < 6; i++) {
-        if (rand() > 0.45) spots.push({ a: (Math.PI / 3) * i + Math.PI / 3, r: TILE * (0.52 + rand() * 0.1) })
+        if (rand() > 0.25) spots.push({ a: (Math.PI / 3) * i + Math.PI / 3, r: TILE * (0.52 + rand() * 0.1) })
       }
       for (let i = 0; i < 3; i++) {
-        if (rand() > 0.35) spots.push({ a: rand() * Math.PI * 2, r: TILE * (0.78 + rand() * 0.07) })
+        if (rand() > 0.2) spots.push({ a: rand() * Math.PI * 2, r: TILE * (0.78 + rand() * 0.07) })
       }
 
       for (const { a, r } of spots) {
         const name = props[Math.floor(rand() * props.length)]
-        const geo = part(name)
-        const s = name === 'lights' ? 1.1 : 1.35
-        geo.scale(s, s, s)
+        const geo = DECOR[name]()
         geo.rotateY(rand() * Math.PI * 2)
         const px = x + Math.cos(a) * r
         const pz = z + Math.sin(a) * r
@@ -589,7 +591,7 @@ export class Plot {
         // Reserve a full footprint and a walking gap, not just a centre point. Skip a
         // cramped prop instead of pushing it onto a building or over the kerb.
         if (!this.containsLocal(px, pz, spread + 0.16) ||
-            this.slots.some((s) => Math.hypot(px - s.x, pz - s.z) < BUILDING_RADIUS + spread + 0.4) ||
+            this.slots.some((s) => Math.hypot(px - s.x, pz - s.z) < WORKSTATION_RADIUS + spread + 0.35) ||
             this.clutterSpots.some((s) => Math.hypot(px - s.x, pz - s.z) < s.r + spread + 0.25)) {
           geo.dispose()
           continue

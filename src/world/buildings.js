@@ -185,6 +185,150 @@ const pick = (rand, list) => list[Math.floor(rand() * list.length)]
 // ── the building catalogue ────────────────────────────────────────────────────────────
 
 /**
+ * Maxa World's office: every session is a workstation — roofless, so you can look down
+ * and see who is at their desk. Each is a little Japanese corner: tatami, a shoji screen
+ * behind, and a low table at the *front* (+z) with the screen facing out. A working
+ * classmate walks to the seat just past that table edge, sits on a cushion and types —
+ * see `seatFor` in colony.js.
+ *
+ * Kept compact and square, so the seat in front lands close to the table whichever way
+ * the station is turned. Units are the kit's module grid; the building is scaled after.
+ */
+
+/** A laptop opened on a table top at height `y`, screen facing +z (the person sitting). */
+function laptopOn(c, x, y, z, ry = 0) {
+  c.addGeo(box(0.34, 0.025, 0.24, J.CHARCOAL, { x, y, z, ry }))
+  const lid = box(0.34, 0.22, 0.02, J.CHARCOAL, { y: 0, rx: 0.32 })
+  const panel = box(0.3, 0.18, 0.012, J.SKY, { y: 0.02, z: 0.012, rx: 0.32 })
+  for (const g of [lid, panel]) {
+    g.rotateY(ry)
+    g.translate(x - Math.sin(ry) * 0.11, y + 0.025, z - Math.cos(ry) * 0.11)
+  }
+  c.addGeo(lid)
+  c.addGeo(panel, { emissive: 1 })
+}
+
+/** A low chabudai table, top at y = 0.26, front edge at the front of the station. */
+function lowTable(c, w = 0.95, d = 0.5, z = 0.45, cell = J.WOOD) {
+  c.addGeo(box(w, 0.05, d, cell, { y: 0.21, z }))
+  for (const sx of [-1, 1]) for (const sz of [-1, 1]) c.addGeo(box(0.05, 0.21, 0.05, J.WOOD, { x: sx * (w / 2 - 0.06), z: z + sz * (d / 2 - 0.06) }))
+}
+
+/** Two or three shoji panels across the back: timber frame, paper that glows at night. */
+function shojiBack(c, w = 1.4, h = 1.05, z = -0.62) {
+  c.addGeo(box(w, 0.06, 0.08, J.WOOD, { y: h, z }))
+  c.addGeo(box(w, 0.06, 0.08, J.WOOD, { y: 0.05, z }))
+  const n = 3
+  for (let i = 0; i <= n; i++) c.addGeo(box(0.05, h, 0.07, J.WOOD, { x: -w / 2 + (i * w) / n, y: 0.05, z }))
+  c.addGeo(box(w - 0.04, h - 0.08, 0.02, J.TATAMI, { y: 0.09, z }), { emissive: 0.6 })
+  for (let k = 1; k < 4; k++) c.addGeo(box(w, 0.02, 0.03, J.WOOD, { y: 0.09 + (k * (h - 0.08)) / 4, z: z + 0.02 }))
+}
+
+const tatami = (c, w = 1.4, d = 1.3) => {
+  c.addGeo(box(w, 0.05, d, J.TATAMI, { z: -0.02 }))
+  c.addGeo(box(w + 0.02, 0.055, 0.04, J.MOSS, { z: -0.02 + d / 2 }))
+  c.addGeo(box(w + 0.02, 0.055, 0.04, J.MOSS, { z: -0.02 - d / 2 }))
+}
+
+const KINDS = {
+  tatamiDesk(c, rand) {
+    tatami(c)
+    shojiBack(c)
+    lowTable(c)
+    laptopOn(c, 0, 0.26, 0.47)
+    c.addGeo(cyl(0.05, 0.04, 0.08, J.WHITE, { x: 0.36, y: 0.26, z: 0.5, seg: 8 }))
+    // A paper floor lamp in the corner.
+    c.addGeo(cyl(0.03, 0.03, 0.5, J.WOOD, { x: -0.55, y: 0.05, z: -0.4, seg: 4 }))
+    c.addGeo(cyl(0.13, 0.13, 0.32, J.TATAMI, { x: -0.55, y: 0.5, z: -0.4, seg: 8 }), { emissive: 1 })
+    return 'Tatami desk'
+  },
+
+  kotatsu(c, rand) {
+    tatami(c)
+    shojiBack(c, 1.4, 0.9)
+    // A kotatsu: the quilt in the department's colour, the table top over it.
+    c.addGeo(box(1.0, 0.2, 0.66, J.ACCENT, { y: 0.05, z: 0.38 }))
+    c.addGeo(box(0.86, 0.04, 0.54, J.WOOD, { y: 0.25, z: 0.38 }))
+    laptopOn(c, -0.1, 0.29, 0.42)
+    // A bowl of mikan.
+    c.addGeo(cyl(0.1, 0.07, 0.05, J.WHITE, { x: 0.3, y: 0.29, z: 0.42, seg: 10 }))
+    for (let i = 0; i < 3; i++) c.addGeo(sphere(0.045, J.CORAL, { x: 0.27 + (i % 2) * 0.06, y: 0.32 + (i === 2 ? 0.04 : 0), z: 0.4 + (i === 1 ? 0.04 : 0), seg: 6 }))
+    return 'Kotatsu'
+  },
+
+  bonsaiDesk(c, rand) {
+    tatami(c)
+    shojiBack(c)
+    lowTable(c, 1.05)
+    // Two monitors on stands, both lit.
+    for (const x of [-0.22, 0.22]) {
+      c.addGeo(box(0.04, 0.16, 0.04, J.CHARCOAL, { x, y: 0.26, z: 0.32 }))
+      c.addGeo(box(0.38, 0.24, 0.03, J.CHARCOAL, { x, y: 0.4, z: 0.32, ry: -x * 0.6 }))
+      c.addGeo(box(0.34, 0.2, 0.012, J.SKY, { x, y: 0.42, z: 0.336, ry: -x * 0.6 }), { emissive: 1 })
+    }
+    c.addGeo(box(0.4, 0.02, 0.12, J.CHARCOAL, { y: 0.26, z: 0.56 }))
+    // A bonsai in a shallow pot.
+    c.addGeo(box(0.2, 0.06, 0.14, J.SLATE, { x: 0.52, y: 0.05, z: -0.35 }))
+    c.addGeo(cyl(0.02, 0.03, 0.18, J.WOOD, { x: 0.52, y: 0.11, z: -0.35, seg: 5 }))
+    c.addGeo(sphere(0.13, J.MOSS, { x: 0.5, y: 0.22, z: -0.35, sy: 0.6, seg: 7 }))
+    c.addGeo(sphere(0.09, J.MOSS, { x: 0.6, y: 0.27, z: -0.32, sy: 0.6, seg: 7 }))
+    return 'Bonsai desk'
+  },
+
+  cafe(c, rand) {
+    // A little café corner: wooden floor, a noren in the accent colour, round table, coffee.
+    c.addGeo(box(1.4, 0.05, 1.3, J.TIMBER, { z: -0.02 }))
+    c.addGeo(box(1.4, 0.08, 0.08, J.WOOD, { y: 1.05, z: -0.62 }))
+    for (const x of [-0.66, 0.66]) c.addGeo(box(0.07, 1.05, 0.07, J.WOOD, { x, z: -0.62 }))
+    for (let i = 0; i < 3; i++) c.addGeo(box(0.42, 0.55, 0.02, J.ACCENT, { x: -0.44 + i * 0.44, y: 0.48, z: -0.6 }))
+    c.addGeo(cyl(0.36, 0.36, 0.04, J.CEDAR, { y: 0.24, z: 0.4, seg: 16 }))
+    c.addGeo(cyl(0.04, 0.06, 0.24, J.WOOD, { z: 0.4, seg: 6 }))
+    laptopOn(c, -0.05, 0.28, 0.45)
+    c.addGeo(cyl(0.045, 0.04, 0.09, J.WHITE, { x: 0.24, y: 0.28, z: 0.42, seg: 8 }))
+    // A potted plant.
+    c.addGeo(cyl(0.12, 0.09, 0.2, J.CORAL, { x: 0.5, y: 0.05, z: -0.35, seg: 8 }))
+    c.addGeo(sphere(0.2, J.MOSS, { x: 0.5, y: 0.25, z: -0.35, seg: 7 }))
+    return 'Café corner'
+  },
+
+  studyNook(c, rand) {
+    tatami(c)
+    // A low bookcase behind, a hanging scroll above it.
+    c.addGeo(box(1.3, 0.55, 0.26, J.WOOD, { z: -0.55 }))
+    for (let i = 0; i < 9; i++) {
+      const cell = [J.RED, J.SKY, J.MOSS, J.CORAL, J.ACCENT, J.WHITE][i % 6]
+      c.addGeo(box(0.08, 0.2 + (i % 3) * 0.03, 0.18, cell, { x: -0.55 + i * 0.13, y: 0.3, z: -0.5 }))
+    }
+    c.addGeo(box(0.4, 0.62, 0.02, J.WHITE, { y: 0.65, z: -0.66 }))
+    c.addGeo(box(0.06, 0.4, 0.025, J.INK, { y: 0.75, z: -0.65 }))
+    lowTable(c)
+    laptopOn(c, 0.08, 0.26, 0.47)
+    // A desk lamp, and a stack of books.
+    c.addGeo(cyl(0.06, 0.07, 0.03, J.CHARCOAL, { x: -0.35, y: 0.26, z: 0.38, seg: 8 }))
+    c.addGeo(cyl(0.015, 0.015, 0.25, J.CHARCOAL, { x: -0.35, y: 0.29, z: 0.38, seg: 4 }))
+    c.addGeo(cone(0.09, 0.1, J.ACCENT, { x: -0.33, y: 0.48, z: 0.4, seg: 8 }), { emissive: 0.6 })
+    for (let i = 0; i < 3; i++) c.addGeo(box(0.22, 0.04, 0.16, [J.RED, J.SKY, J.MOSS][i], { x: 0.38, y: 0.26 + i * 0.04, z: 0.38, ry: i * 0.2 }))
+    return 'Study nook'
+  },
+
+  devStation(c, rand) {
+    tatami(c)
+    shojiBack(c, 1.4, 1.0)
+    lowTable(c, 1.1, 0.52)
+    // A wide curved monitor, a keyboard, and the office cat asleep on its own cushion.
+    c.addGeo(box(0.05, 0.14, 0.05, J.CHARCOAL, { y: 0.26, z: 0.3 }))
+    c.addGeo(box(0.62, 0.28, 0.03, J.CHARCOAL, { y: 0.38, z: 0.3 }))
+    c.addGeo(box(0.58, 0.24, 0.012, J.GLASS, { y: 0.4, z: 0.317 }), { emissive: 1 })
+    c.addGeo(box(0.42, 0.02, 0.13, J.WHITE, { y: 0.26, z: 0.55 }))
+    c.addGeo(box(0.36, 0.06, 0.3, J.ACCENT, { x: 0.45, y: 0.05, z: -0.3 }))
+    c.addGeo(sphere(0.13, J.CORAL, { x: 0.45, y: 0.11, z: -0.3, sy: 0.55, seg: 8 }))
+    c.addGeo(sphere(0.07, J.CORAL, { x: 0.55, y: 0.17, z: -0.24, seg: 7 }))
+    for (const s of [-1, 1]) c.addGeo(cone(0.03, 0.06, J.CORAL, { x: 0.55 + s * 0.035, y: 0.22, z: -0.24, seg: 4 }))
+    return 'Dev station'
+  },
+}
+
+/**
  * Maxa World's catalogue: a Japanese town, one building per thread. Every generator gets a
  * placer, a seeded RNG and the repo's accent, and draws from japan-kit.js — so the whole
  * structure still merges to one geometry. Windows are emissive: they read as warm paper by
@@ -193,7 +337,7 @@ const pick = (rand, list) => list[Math.floor(rand() * list.length)]
  *
  * Units are the kit's module grid (2 = one base module); the building is scaled after.
  */
-const KINDS = {
+export const TOWN_KINDS = {
   machiya(c, rand) {
     // Two-storey townhouse office: timber frame, lattice front, noren over the door.
     const w = 1.9

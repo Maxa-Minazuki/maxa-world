@@ -4,7 +4,7 @@ import * as BufferGeometryUtils from 'three/addons/utils/BufferGeometryUtils.js'
 import { FACE, FACE_LOOPS } from './faces.js'
 import {
   FaceSheet, EXPRESSIONS, EYE_STYLES, expressionForFrame, profileFor, chibiMaterial,
-  headGeometry, faceGeometry, hairGeometries, outfitGeometries, accessoryGeometries,
+  headGeometry, faceGeometry, hairGeometries, outfitGeometries, accessoryGeometries, cushionGeometry,
   OUTFITS, ACCESSORIES, ACCESSORY_BONE,
 } from './chibi.js'
 import { animateFace } from './face-animation.js'
@@ -91,6 +91,8 @@ const DRIFT_ARRIVE = 0.9
 /** Seconds to walk the ramp from the airlock to the ground. */
 const RAMP_TIME = 1.7
 const DRIFT_PACE = 0.55
+/** How close to the seat in front of a desk counts as there. */
+const SEAT_ARRIVE = 0.22
 /**
  * How close to its site counts as arrived. Deliberately derived from SEPARATION and larger
  * than it: if an astronaut had to get closer than its neighbours will let it, one standing
@@ -111,7 +113,7 @@ const CREW_SCALE = 0.56
 /** Chibi proportions: the head is drawn this much bigger than the old helmet. */
 const CHIBI_HEAD = 1.12
 /** Worn parts that are counted per kind rather than drawn once per agent. */
-const CHIBI_PART = /^(hair|outfit|acc)\d+$/
+const CHIBI_PART = /^(hair|outfit|acc|seat)\d+$/
 
 /**
  * Where the worn parts sit relative to the bone they hang off, in the mannequin's own
@@ -262,6 +264,8 @@ export class Astronauts {
     hairGeometries(R * CHIBI_HEAD).forEach((geo, k) => (parts[`hair${k}`] = this._mesh(geo, chibi, capacity, true)))
     outfitGeometries(R).forEach((geo, k) => (parts[`outfit${k}`] = this._mesh(geo, chibi, capacity, true)))
     accessoryGeometries(R * CHIBI_HEAD).forEach((geo, k) => (parts[`acc${k}`] = this._mesh(geo, chibi, capacity, true)))
+    // A zabuton under anyone sitting on the floor — at a desk, or dozing off.
+    parts.seat0 = this._mesh(cushionGeometry(), chibi, capacity, false)
 
     for (const mesh of Object.values(parts)) {
       mesh.frustumCulled = false // one bounding volume for every agent everywhere is useless
@@ -612,6 +616,9 @@ export class Astronauts {
       site: entry.site ? entry.site.clone() : new THREE.Vector3(),
       // The thing being worked on, and where round it this astronaut is standing to do it.
       anchor: entry.anchor ? entry.anchor.clone() : null,
+      // Maxa World: where this classmate sits to work, in front of their desk (or null).
+      seat: entry.seat ? entry.seat.clone() : null,
+      seated: false,
       workSpot: new THREE.Vector3(),
       workAt: 0,
       pos: start,
@@ -718,6 +725,8 @@ export class Astronauts {
       }
     }
     if (entry.anchor) (agent.anchor ||= new THREE.Vector3()).copy(entry.anchor)
+    if (entry.seat) (agent.seat ||= new THREE.Vector3()).copy(entry.seat)
+    else agent.seat = null
     if (entry.status !== agent.status) {
       agent.status = entry.status
       this._applyStatus(agent, entry.status)
@@ -728,6 +737,8 @@ export class Astronauts {
   _applyStatus(agent, status) {
     const look = AGENT_LOOK[status] || AGENT_LOOK.idle
     agent.checkStart = -1
+    // A new status gets up from the desk; working again sits back down.
+    agent.seated = false
     agent.trim.set(look.trim)
     agent.eye.setRGB(look.eye[0], look.eye[1], look.eye[2])
     agent.loop = FACE_LOOPS[status] || null
@@ -1293,6 +1304,31 @@ export class Astronauts {
    * never wanders off its own site, and it always turns to face the thing it is hitting.
    */
   _workRound(agent, dt, elapsed) {
+    // Maxa World: with a desk to sit at, work is done sitting at it — walk to the seat in
+    // front of the table, settle on the cushion, face the screen, and stay.
+    if (agent.seat) {
+      const to = this._v.set(agent.seat.x - agent.pos.x, 0, agent.seat.z - agent.pos.z)
+      const d = to.length()
+      if (!agent.seated && d > SEAT_ARRIVE) {
+        this._walk(agent, to, d, dt, 1)
+        // Somebody else's elbow in the way for too long: work standing where it is.
+        if (agent.stuckFor > 3) {
+          agent.seat = null
+          agent.stuckFor = 0
+        }
+        return
+      }
+      agent.seated = true
+      agent.checkStart = -1
+      agent.vel.set(0, 0, 0)
+      // Ease the last few centimetres so the cushion lines up with the table.
+      const k = Math.min(1, dt * 5)
+      agent.pos.x += (agent.seat.x - agent.pos.x) * k
+      agent.pos.z += (agent.seat.z - agent.pos.z) * k
+      this._faceToward(agent, agent.anchor, dt)
+      this._settle(agent, dt)
+      return
+    }
     if (elapsed > agent.workAt) {
       agent.workAt = elapsed + 5 + Math.random() * 7
       const radius = Math.max(1.6, Math.hypot(agent.site.x - agent.anchor.x, agent.site.z - agent.anchor.z))
@@ -1459,6 +1495,11 @@ export class Astronauts {
     else {
       switch (agent.status) {
         case 'working':
+          // Seated at a desk: lower onto the cushion once, then stay sitting.
+          if (agent.seated) {
+            key = agent.clipKey === 'sit' ? 'sit' : 'sitDown'
+            break
+          }
           // A check raises the arm, holds it, and lowers it, on its own clock.
           if (agent.checkStart >= 0) {
             const t = agent.checkT
@@ -1611,6 +1652,14 @@ export class Astronauts {
           attachMatrixAt(rig, agent.frame, this.chestSlot, bone)
           worn.multiplyMatrices(root, bone)
           setPart(child, worn, hammer, hands++, 0, P.laptopY, P.laptopZ, P.laptopRx, 0, 0)
+        }
+        if (agent.clipKey === 'sit' || agent.clipKey === 'sitDown') {
+          const k = counts.seat0 || 0
+          if (k < this.capacity) {
+            counts.seat0 = k + 1
+            this.parts.seat0.setMatrixAt(k, root)
+            this.parts.seat0.setColorAt(k, this._color.setHex(this._personOf(agent).accent))
+          }
         }
         // And whatever a checking astronaut has got out, in its left hand.
         if (agent.checkStart >= 0 && agent.clipKey.startsWith('phone') && elapsed - agent.checkStart < CHECK_LEN) {

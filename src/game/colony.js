@@ -91,6 +91,9 @@ export const STATUS_LABEL = {
 /** Department plates float above the rooftops, clear of the badges over the crew. */
 const LABEL_Y = 4.6
 
+/** Maxa World raises no scaffolding round busy workstations — see _scaffoldSites. */
+const MAXA_NO_SCAFFOLDS = true
+
 const isAlarming = (thread, now = Date.now()) =>
   Boolean(thread.hasError) && now - thread.lastActivityAt <= STALE_MS
 
@@ -616,6 +619,7 @@ export class Colony {
     for (const member of roster) {
       const entry = this.buildings.get(member.id)
       member.site = this._workSite(this.plots.get(entry.plot), entry, entry.slot)
+      member.seat = this._seatFor(this.plots.get(entry.plot), entry)
     }
     this._syncFaunaSites()
     this.stats = { ...stats, done: stats.celebrating }
@@ -742,7 +746,16 @@ export class Colony {
       const mesh = createBuilding({ seed: hashString(thread.id), accent: plot.accent })
       const pos = plot.worldSlot(index)
       mesh.position.copy(pos)
-      mesh.rotation.y = ((hashString(thread.id) >>> 8) % 360) * (Math.PI / 180)
+      // Maxa World: a workstation's table is its front (+z), and the seat is just past it.
+      // Turned to face the middle of its zone, so the seat lands on the zone's own floor
+      // rather than in the street or the neighbouring department; a little jitter keeps a
+      // row of desks from looking ruled.
+      const middle = plot.middle || plot.center
+      const jitter = ((((hashString(thread.id) >>> 8) % 100) / 100) - 0.5) * 0.5
+      const toMiddle = Math.hypot(middle.x - pos.x, middle.z - pos.z)
+      mesh.rotation.y = toMiddle > 0.5
+        ? Math.atan2(middle.x - pos.x, middle.z - pos.z) + jitter
+        : ((hashString(thread.id) >>> 8) % 360) * (Math.PI / 180)
       // New buildings rise from nothing rather than appearing whole.
       mesh.userData.setProgress(0)
       this.worldGroup.add(mesh)
@@ -1041,6 +1054,22 @@ export class Colony {
     }
   }
 
+  /**
+   * Where a working classmate sits: on the floor just past the front edge of their
+   * workstation's table, outside its keep-out ring so it can actually be walked to. Null
+   * when that spot is off the zone or blocked, and they work standing instead.
+   */
+  _seatFor(plot, entry) {
+    const m = entry.mesh
+    const yaw = m.rotation.y
+    const d = (m.userData.footprint || 1.2) * 0.92 + AGENT_RADIUS + 0.1
+    const seat = new THREE.Vector3(m.position.x + Math.sin(yaw) * d, 0, m.position.z + Math.cos(yaw) * d)
+    const cell = worldToHex(seat.x, seat.z)
+    if (!plot?.cellKeys.has(`${cell.q},${cell.r}`)) return null
+    if (this.nav?.isBlocked(seat.x, seat.z) || this.nav?.insideKeep(seat.x, seat.z)) return null
+    return seat
+  }
+
   /** Where the astronaut stands: just outside its building, facing in. */
   _workSite(plot, entry, index) {
     const b = entry.mesh.position
@@ -1268,6 +1297,9 @@ export class Colony {
 
   /** Which buildings have scaffolding up right now, and where its poles stand. */
   _scaffoldSites(includePlanned = false) {
+    // Maxa World: a workstation with somebody typing at it says "running" on its own, and
+    // the poles round every busy desk were the clutter over the whole office. None go up.
+    if (MAXA_NO_SCAFFOLDS) return []
     const sites = []
     for (const [id, entry] of this.buildings) {
       // Scaffolding says a thread is running here — the README's own promise. It used to be

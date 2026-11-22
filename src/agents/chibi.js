@@ -583,3 +583,20 @@ function sparkle(g, x, y, r, color) {
   g.closePath()
   g.fill()
 }
+
+/**
+ * A zabuton floor cushion, in the rig's own units (the crew root carries the scale), lying
+ * under the hips of a seated classmate. Tinted with their accent colour, with a tuft of
+ * contrasting thread in the middle.
+ */
+export function cushionGeometry() {
+  const pad = new THREE.BoxGeometry(1.15, 0.16, 1.15, 2, 1, 2)
+  // Pillow the top: lift the middle vertices a touch so it reads soft.
+  const p = pad.attributes.position
+  for (let i = 0; i < p.count; i++) if (p.getY(i) > 0 && Math.abs(p.getX(i)) < 0.1 && Math.abs(p.getZ(i)) < 0.1) p.setY(i, 0.13)
+  pad.computeVertexNormals()
+  return merge([
+    paint(at(pad, 0, 0.08, -0.12), WHITE),
+    paint(at(new THREE.SphereGeometry(0.06, 6, 4), 0, 0.2, -0.12), 0xfff4e0, 0),
+  ])
+}
