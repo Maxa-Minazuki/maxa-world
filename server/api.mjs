@@ -245,6 +245,10 @@ export async function present(result, via = 'app') {
   // desktop app itself — does the URL run as before.
   if (result.pid && (await focusWindowOfPid(result.pid))) return { ok: true, focused: true }
 
+  // A harness that lives only in the terminal (Qwen Code, say) has no link at all, on any
+  // platform: its CLI command is the way in, not a fallback.
+  if (!result.url && result.command) return runInTerminal(result.command)
+
   if (process.platform !== 'linux') {
     if (!result.url) return { ok: false, error: 'That harness has no deep link to open on this platform' }
     launch(result.url)
