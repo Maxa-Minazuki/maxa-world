@@ -1,6 +1,6 @@
 import { PRESETS, PLANETS_ORDER } from './hud-data.js'
 import { PLANETS } from '../world/planet.js'
-import { TIMES, systemTimeOfDay } from '../world/sky.js'
+import { TIMES, systemTimeOfDay, tokyoClock } from '../world/sky.js'
 import { STATUS_LABEL } from '../game/colony.js'
 import { searchThreads } from '../game/search.js'
 import { FACE } from '../agents/faces.js'
@@ -88,6 +88,14 @@ export class Hud {
     this._layoutObserver.observe(this.el)
     this._layoutObserver.observe(this.$('.side'))
     this._syncLayout()
+    // Tokyo's clock, ticked twice a minute is plenty — it only shows minutes.
+    const tick = () => {
+      const { h, m } = tokyoClock()
+      const el = this.$('.tokyo b')
+      if (el) el.textContent = `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`
+    }
+    tick()
+    this._tokyoTimer = setInterval(tick, 20000)
   }
 
   // ── construction ────────────────────────────────────────────────────────────────────
@@ -215,7 +223,7 @@ export class Hud {
       chips(
         // `Live` is a time of day like the others from where you are standing, so it belongs
         // in the same row rather than in a toggle further down.
-        [...TIMES.map((t) => ({ id: t.id, label: t.label })), { id: 'live', label: 'Live' }],
+        [...TIMES.map((t) => ({ id: t.id, label: t.label })), { id: 'live', label: 'Tokyo now' }],
         () => (this.settings.get('clockTime') ? 'live' : nearestTime(this.settings.get('timeOfDay'))),
         (id) => {
           this.settings.set('autoTime', false)
@@ -1301,6 +1309,7 @@ const TEMPLATE = `
   <div class="grab"></div>
   <header class="brandbar">
     <div class="brand"><i class="dot"></i>Maxa World</div>
+    <div class="tokyo" title="The time in Tokyo — the sky follows it">東京 <b>--:--</b></div>
     <button class="btn icon ghost" id="btn-shot" title="Screenshot (P)">${ICON.camera}</button>
     <button class="btn icon ghost" id="btn-help" title="Help (?)">${ICON.help}</button>
     <button class="btn icon ghost" id="btn-hide" title="Hide all UI (H)">${ICON.eye}</button>

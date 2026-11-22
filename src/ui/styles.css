@@ -1735,3 +1735,17 @@ kbd {
   }
 }
 .bot-crossing-canvas { cursor: grab; }
+
+/* Maxa World: Tokyo's wall clock beside the name. */
+.side .tokyo {
+  font-size: 12px;
+  color: var(--muted, #9aa0ac);
+  white-space: nowrap;
+  margin-right: 6px;
+  letter-spacing: 0.02em;
+}
+.side .tokyo b {
+  color: #ffd6e4;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+}

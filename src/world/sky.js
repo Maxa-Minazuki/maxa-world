@@ -197,8 +197,24 @@ const SKY_FRAG = /* glsl */ `
  * what `timeOfDay` means. Local time on purpose: the point is that the colony's light matches
  * the light out of your own window, so UTC would be the wrong answer nearly everywhere.
  */
+/**
+ * Maxa World is a window onto Japan, so "live" means the light in Tokyo right now — not
+ * wherever this machine happens to be. Open it on an Almaty evening and Tokyo is already
+ * under the lanterns.
+ */
+export const MAXA_TIMEZONE = 'Asia/Tokyo'
+const TOKYO = new Intl.DateTimeFormat('en-GB', { timeZone: MAXA_TIMEZONE, hour: 'numeric', minute: 'numeric', second: 'numeric', hourCycle: 'h23' })
+
+/** Hours, minutes and seconds on the wall clocks of Tokyo. */
+export function tokyoClock(now = new Date()) {
+  const parts = {}
+  for (const p of TOKYO.formatToParts(now)) parts[p.type] = p.value
+  return { h: Number(parts.hour) % 24, m: Number(parts.minute), s: Number(parts.second) }
+}
+
 export function systemTimeOfDay(now = new Date()) {
-  return (now.getHours() * 3600 + now.getMinutes() * 60 + now.getSeconds()) / 86400
+  const { h, m, s } = tokyoClock(now)
+  return (h * 3600 + m * 60 + s) / 86400
 }
 
 export const TIMES = [
