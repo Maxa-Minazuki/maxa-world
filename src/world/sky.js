@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import { curveUniforms } from '../core/curve.js'
 import { COLONY_RADIUS, mulberry } from './planet.js'
 
 /**
@@ -34,6 +35,16 @@ const SKY_FRAG = /* glsl */ `
   uniform vec3 uCloudColor;
   uniform float uCloudTime;
   uniform float uDay;
+  // Maxa World: the painted, anime-film sky — a snow-capped peak and towering cumulus banks
+  // along the horizon. All zero on the original worlds, where none of it is drawn.
+  uniform float uAnime;
+  uniform vec4 uPeak;        // azimuth, half-width (radians), height, snow line (fraction of height)
+  uniform vec3 uPeakColor;
+  uniform vec3 uPeakShade;
+  uniform vec3 uSnowColor;
+  uniform vec3 uRidgeColor;
+  uniform float uBank;
+  uniform float uDrop;       // how far below the true horizon the bent world's edge sits
 
   // Value noise on a hashed lattice — the same idea as the terrain's, on the GPU.
   float cloudHash( vec2 p ) {
@@ -59,8 +70,19 @@ const SKY_FRAG = /* glsl */ `
     return s;
   }
 
+  // Steps a 0..1 light value into a few flat bands with soft edges, the cel look.
+  float band( float x, float steps ) {
+    float y = x * steps;
+    float f = fract( y );
+    return ( floor( y ) + smoothstep( 0.42, 0.58, f ) ) / steps;
+  }
+
   void main() {
     vec3 d = normalize( vDir );
+    // The world curve bends the ground away, so the edge of the land is seen well below the
+    // true horizon. The painted sky is lifted to stand on that edge instead of hiding under it.
+    d.y += uDrop;
+    d = normalize( d );
     float h = clamp( d.y * 0.5 + 0.5, 0.0, 1.0 );
 
     // A hard-ish gradient near the horizon and a slow one overhead reads far more like sky
@@ -87,12 +109,65 @@ const SKY_FRAG = /* glsl */ `
       float lit = clamp( ( cloudFbm( sheet + toward ) - n ) * 6.0 + 0.55, 0.0, 1.0 );
       // Bright where the sun catches them, the sky's own colour underneath; at night they
       // are dark shapes against the stars rather than white ones.
-      vec3 dayCloud = mix( uCloudColor * 0.68, uCloudColor * 1.02, lit );
+      lit = mix( lit, band( lit, 3.0 ), uAnime );
+      cover = mix( cover, smoothstep( 0.35, 0.6, cover ), uAnime );
+      vec3 dayCloud = mix( mix( uCloudColor * 0.68, uTop * 0.35 + uCloudColor * 0.62, uAnime ), uCloudColor * 1.02, lit );
       vec3 nightCloud = uTop * 0.55 + uHorizon * 0.15;
       vec3 cloud = mix( nightCloud, dayCloud, uDay );
       // Clouds near the horizon fade into the haze rather than stacking into a wall.
       cover *= smoothstep( 0.025, 0.11, d.y );
       col = mix( col, cloud, cover );
+    }
+
+    if ( uAnime > 0.001 ) {
+      float az = atan( d.x, d.z );
+      // Cumulus banks: towers of cloud standing on the horizon all the way round. Noise in
+      // (azimuth, height) with a falloff upward gives each tower a rounded crown.
+      if ( uBank > 0.001 && d.y > -0.02 && d.y < 0.42 ) {
+        vec2 q = vec2( az * 5.2 + uCloudTime * 0.0035, d.y * 7.5 );
+        float n = cloudFbm( q ) + 0.35 * cloudFbm( q * 2.7 + 3.1 );
+        float top = 0.12 + 0.24 * cloudFbm( vec2( az * 1.6 + 7.0, 1.3 ) );
+        float dens = n * 0.95 - d.y / top * 0.62 + uBank * 0.18;
+        float cover = smoothstep( 0.5, 0.56, dens );
+        // Lit from above: bright crowns, blue-grey bellies, in three cel bands.
+        float lit = band( clamp( ( cloudFbm( q + vec2( 0.0, 0.35 ) ) - n * 0.5 ) * 2.2 + d.y * 3.2 + 0.25, 0.0, 1.0 ), 3.0 );
+        vec3 dayC = mix( mix( uRidgeColor, uCloudColor, 0.55 ), uCloudColor * 1.04, lit );
+        vec3 nightC = uTop * 0.6 + uHorizon * 0.2;
+        col = mix( col, mix( nightC, dayC, uDay ), cover * uDay * 0.98 + cover * ( 1.0 - uDay ) * 0.6 );
+      }
+
+      // Far ridges: a low, hazy blue line all the way round, behind the peak.
+      float ridge = 0.018 + 0.03 * cloudFbm( vec2( az * 4.0, 2.0 ) ) + 0.012 * cloudFbm( vec2( az * 17.0, 5.0 ) );
+      if ( d.y < ridge ) {
+        vec3 rc = mix( uRidgeColor, uHorizon, 0.45 );
+        col = mix( col, mix( rc * 0.25, rc, uDay ), smoothstep( ridge, ridge - 0.002, d.y ) );
+      }
+
+      // The peak: a broad cone with a cut-off summit and concave flanks.
+      float da = az - uPeak.x;
+      da = atan( sin( da ), cos( da ) );
+      float t = abs( da ) / uPeak.y;
+      if ( t < 1.0 ) {
+        float hgt = uPeak.z * pow( 1.0 - t, 1.7 );
+        hgt = min( hgt, uPeak.z * 0.86 ) + 0.0012 * cloudNoise( vec2( az * 24.0, 1.0 ) );
+        if ( d.y < hgt ) {
+          float edge = smoothstep( hgt, hgt - 0.0015, d.y );
+          // Sunward flank lit, the other in shade, with a soft seam down the middle.
+          float side = smoothstep( -0.05, 0.05, da * sign( uSunDir.x + 0.0001 ) + 0.03 * ( cloudFbm( vec2( az * 40.0, d.y * 30.0 ) ) - 0.5 ) );
+          vec3 body = mix( uPeakShade, uPeakColor, side );
+          // Snow comes down in ragged streaks — ridges and gullies — from the snow line.
+          float line = uPeak.z * 0.86 * uPeak.w;
+          float streak = cloudFbm( vec2( az * 70.0, 0.5 ) ) * 0.75 + cloudNoise( vec2( az * 190.0, 3.0 ) ) * 0.25;
+          float snowAt = line - uPeak.z * 0.32 * streak * streak;
+          float snow = smoothstep( snowAt - 0.002, snowAt + 0.002, d.y );
+          vec3 snowC = mix( uSnowColor * mix( 0.72, 0.86, side ), uSnowColor, side );
+          vec3 mc = mix( body, snowC, snow );
+          // Aerial perspective: the foot of the mountain melts into the horizon haze.
+          mc = mix( mc, uHorizon, smoothstep( hgt * 0.55, 0.0, d.y ) * 0.55 );
+          vec3 nightM = mix( uTop * 0.35, uHorizon * 0.4, snow * 0.6 );
+          col = mix( col, mix( nightM, mc, uDay ), edge );
+        }
+      }
     }
 
     // Haze thickens toward the horizon, so an atmosphere planet gets a soft rim.
@@ -229,6 +304,14 @@ export class Sky {
       uCloudColor: { value: new THREE.Color(0xffffff) },
       uCloudTime: { value: 0 },
       uDay: { value: 1 },
+      uAnime: { value: 0 },
+      uPeak: { value: new THREE.Vector4(0, 0.3, 0.2, 0.55) },
+      uPeakColor: { value: new THREE.Color(0x8a9ad6) },
+      uPeakShade: { value: new THREE.Color(0x5f6eb0) },
+      uSnowColor: { value: new THREE.Color(0xffffff) },
+      uRidgeColor: { value: new THREE.Color(0x9fb4e0) },
+      uBank: { value: 0 },
+      uDrop: { value: 0 },
     }
     const mat = new THREE.ShaderMaterial({
       uniforms: this.domeUniforms,
@@ -418,10 +501,52 @@ export class Sky {
     this.domeUniforms.uCloudAmount.value = clouds && this.settings.get('clouds') !== false ? clouds.amount : 0
     this.domeUniforms.uCloudColor.value.set(clouds?.color ?? 0xffffff)
     this.cloudSpeed = clouds?.speed ?? 1
+    const anime = planet.anime
+    const u = this.domeUniforms
+    u.uAnime.value = anime ? 1 : 0
+    if (anime) {
+      const p = anime.peak
+      u.uPeak.value.set(p.azimuth, p.halfWidth, p.height, p.snowLine)
+      u.uPeakColor.value.set(p.color)
+      u.uPeakShade.value.set(p.shade)
+      u.uSnowColor.value.set(p.snow)
+      u.uRidgeColor.value.set(anime.ridge)
+      u.uBank.value = clouds && this.settings.get('clouds') !== false ? anime.bank : 0
+    }
     this.scene.fog.color.set(planet.fog.color)
     this.scene.fog.near = planet.fog.near
     this.scene.fog.far = planet.fog.far
     this.setTime(this.time ?? 0.32)
+  }
+
+  /**
+   * Where the bent ground's edge appears from this camera, as a lift for the painted sky.
+   *
+   * The curve drops ground `r` ahead of the focus by `a·r²`. Seen from a camera `D` behind
+   * the focus and `H` above it, that point's slope is −(a·r² + H)/(D + r), steepest-upward at
+   * r = √(D² + H/a) − D — the visible edge. Only the anime sky uses it; elsewhere it is 0.
+   */
+  _fitHorizon(camera, dt) {
+    const u = this.domeUniforms
+    if (!u.uAnime.value) {
+      u.uDrop.value = 0
+      return
+    }
+    const a = curveUniforms.uCurveAmount.value
+    const focus = curveUniforms.uCurveFocus.value
+    const fwd = curveUniforms.uCurveForward.value
+    let target = 0
+    if (a > 1e-6) {
+      const D = Math.max(1, -((camera.position.x - focus.x) * fwd.x + (camera.position.z - focus.z) * fwd.y))
+      const H = Math.max(0.5, camera.position.y - focus.y)
+      const r = Math.min(170, Math.max(0, Math.sqrt(D * D + H / a) - D))
+      const slope = -(a * r * r + H) / (D + r)
+      target = Math.max(0, -slope / Math.sqrt(1 + slope * slope) - 0.012)
+    }
+    const k = 1 - Math.exp(-(dt || 0.016) * 6)
+    const next = u.uDrop.value + (target - u.uDrop.value) * k
+    if (Math.abs(next - u.uDrop.value) > 0.0005) this._envDirty = true
+    u.uDrop.value = next
   }
 
   /** Point the shadow frustum at the middle of the view. */
@@ -525,6 +650,7 @@ export class Sky {
   }
 
   update(dt, elapsed, camera) {
+    this._fitHorizon(camera, dt)
     // Dome and stars ride with the camera so they read as infinitely far away.
     this.dome.position.copy(camera.position)
     this.stars.position.copy(camera.position)

@@ -486,13 +486,19 @@ export const PLANETS = {
 
   sakura: {
     id: 'sakura',
-    name: 'Blossom',
-    blurb: 'Cherry trees in full bloom, and petals on everything.',
-    ground: { low: 0x5e9a56, high: 0xa2d26c, tint: 0xc8e48e },
+    name: 'Sakura Town',
+    blurb: 'Maxa World — an anime spring: cherry trees in full bloom under a snow-capped peak.',
+    ground: { low: 0x4f9a4e, high: 0x9fd46a, tint: 0xc8e48e },
     rock: 0xb4b4bc,
-    horizon: 0xfad8e4,
-    sky: { top: 0x5f8fda, bottom: 0xfce6ee },
-    fog: { color: 0xeaccd8, near: 96, far: 238 },
+    horizon: 0xe4eefa,
+    sky: { top: 0x2f6fd8, bottom: 0xd8e8fa },
+    fog: { color: 0xe2e6f2, near: 110, far: 260 },
+    // The painted sky: see the dome shader in sky.js. Azimuth is measured like atan(x, z).
+    anime: {
+      peak: { azimuth: -2.356, halfWidth: 0.38, height: 0.19, snowLine: 0.66, color: 0x6f80c8, shade: 0x4c5aa0, snow: 0xe8eeff },
+      ridge: 0x9db2e2,
+      bank: 1,
+    },
     sun: { color: 0xfff2ea, intensity: 2.4, night: 0.14 },
     ambient: { sky: 0xd4c4ec, ground: 0x5c7c42, intensity: 1.0 },
     atmosphere: 1,
