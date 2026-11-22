@@ -207,7 +207,7 @@ test('names are read back trimmed, and blank or non-string ones are dropped', as
   })
 })
 
-test('colony.json is written readable by its owner only — it names every repo you work in', async () => {
+test('colony.json is written readable by its owner only — it names every repo you work in', { skip: process.platform === 'win32' && 'Windows has no POSIX mode bits; NTFS ACLs guard the file instead' }, async () => {
   await withServer(async ({ put, dir }) => {
     assert.equal((await put({ archived: ['t1'] })).status, 200)
     const mode = (await fsp.stat(path.join(dir, 'colony.json'))).mode & 0o777

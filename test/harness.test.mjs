@@ -289,7 +289,8 @@ test('BOT_CROSSING_CLI_DIRS stands in for every install dir an adapter names, an
   const installed = await fsp.mkdtemp(path.join(os.tmpdir(), 'install-dir-'))
   const emptyPath = await fsp.mkdtemp(path.join(os.tmpdir(), 'empty-path-'))
   try {
-    const cli = await fakeExecutable(installed, 'some-cli')
+    // On Windows a bare name is only ever found with a launchable extension.
+    const cli = await fakeExecutable(installed, process.platform === 'win32' ? 'some-cli.cmd' : 'some-cli')
     await withEnv({ PATH: emptyPath, BOT_CROSSING_CLI_DIRS: undefined }, async () => {
       assert.equal(await findExecutable('some-cli', [installed]), cli.file, 'unset: the adapter\'s own dirs')
     })
@@ -1094,6 +1095,9 @@ async function claudeWithHomes(transcripts) {
   }
   const env = {
     HOME: root,
+    // os.homedir() reads USERPROFILE on Windows, not HOME — without this the scan finds the
+    // real ~/.claude of whoever runs the suite.
+    USERPROFILE: root,
     CLAUDE_CONFIG_DIR: undefined,
     BOT_CROSSING_CLAUDE_DESKTOP: path.join(root, 'no-desktop-app'),
   }
