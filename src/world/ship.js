@@ -12,9 +12,18 @@ import * as BufferGeometryUtils from 'three/addons/utils/BufferGeometryUtils.js'
 
 const HULL = 0xf0ece4
 const HULL_DARK = 0xc4bfb4
-const TRIM = 0xc96442
+const TRIM = 0xc0392b
 const METAL = 0x8f9299
 const GLASS = 0x7fc4e0
+// Maxa HQ — the castle keep.
+const PLASTER = 0xf4f1ea
+const STONE_BASE = 0x8c8780
+const TIMBER = 0x3b2a24
+const ROOF = 0x3a4256
+const ROOF_EDGE = 0x2a3040
+const GOLD = 0xe0b040
+const WOOD_RED = 0xb4432e
+const SHOJI = 0xffd9a0
 
 /** Roughness / metalness per material, so the hull reads as painted panel over bare strut. */
 const SURFACE = new Map([
@@ -44,128 +53,125 @@ export class Ship {
     this.traffic = 0 // ramps glow brighter while astronauts are using them
   }
 
+  /**
+   * Maxa HQ: a castle keep (tenshu) where the whole class lives — the building every agent
+   * walks out of and back into. Stone base, three white storeys under sweeping slate roofs,
+   * gold ridge ornaments. The front door opens onto a timber balcony at the height the old
+   * airlock had, so the stairs below it, and every walking route that uses them, are
+   * unchanged.
+   */
   _buildHull() {
     const parts = []
     const colors = []
-    const push = (geo, color, rot) => {
-      if (rot) {
-        if (rot.x) geo.rotateX(rot.x)
-        if (rot.y) geo.rotateY(rot.y)
-        if (rot.z) geo.rotateZ(rot.z)
-      }
-      parts.push(geo)
+    const push = (geo, color) => {
+      parts.push(geo.index ? geo.toNonIndexed() : geo)
       colors.push(new THREE.Color(color))
     }
-
-    // Main body — a squat capsule sitting up on its legs.
-    const body = new THREE.SphereGeometry(2.4, 22, 16)
-    body.scale(1, 0.86, 1)
-    body.translate(0, 3.5, 0)
-    push(body, HULL)
-
-    // Skirt under the belly, so the hull does not just stop in mid-air above the legs.
-    const skirt = new THREE.CylinderGeometry(1.75, 1.15, 1.1, 20)
-    skirt.translate(0, 1.5, 0)
-    push(skirt, HULL_DARK)
-
-    // Nose cap + sensor mast.
-    const nose = new THREE.SphereGeometry(1.0, 16, 10, 0, Math.PI * 2, 0, Math.PI / 2)
-    nose.scale(1, 0.9, 1)
-    nose.translate(0, 5.42, 0)
-    push(nose, TRIM)
-    const mast = new THREE.CylinderGeometry(0.08, 0.11, 1.4, 6)
-    mast.translate(0, 6.0, 0)
-    push(mast, METAL)
-
-    // Porthole surrounds, on the widest band where a flat ring genuinely sits flush.
-    for (let i = 0; i < 5; i++) {
-      const a = (i / 5) * Math.PI * 2 + 0.62
-      const ring = new THREE.TorusGeometry(0.4, 0.07, 6, 14)
-      ring.rotateY(-a + Math.PI / 2)
-      ring.translate(Math.cos(a) * 2.33, 3.7, Math.sin(a) * 2.33)
-      push(ring, HULL_DARK)
+    const keepBox = (hw, hd, y0, y1, color) => {
+      const g = new THREE.BoxGeometry(hw * 2, y1 - y0, hd * 2)
+      g.translate(0, (y0 + y1) / 2, 0)
+      push(g, color)
+    }
+    // A hip roof as a four-sided frustum: wide eaves, short ridge.
+    const roof = (half, y, h, top = 0.25) => {
+      const g = new THREE.CylinderGeometry(half * top, half, h, 4, 1)
+      g.rotateY(Math.PI / 4)
+      g.scale(Math.SQRT2, 1, Math.SQRT2)
+      g.translate(0, y + h / 2, 0)
+      push(g, ROOF)
+      const eave = new THREE.BoxGeometry(half * 2 + 0.1, 0.12, half * 2 + 0.1)
+      eave.translate(0, y + 0.02, 0)
+      push(eave, ROOF_EDGE)
     }
 
-    /**
-     * Legs. Every dimension is derived from where the foot has to land, so the strut, the
-     * footpad and the ground all agree — eyeballing the offsets separately is exactly how
-     * legs end up floating above a pad or buried under one.
-     */
-    const tilt = 0.46
-    const legLen = 2.9
-    const hipR = 1.55
-    const hipY = 2.75
-    const footR = hipR + Math.sin(tilt) * legLen
-    const footY = hipY - Math.cos(tilt) * legLen
-    this.footRadius = footR
+    // Ishigaki: the battered stone base.
+    const base = new THREE.CylinderGeometry(2.25, 2.75, 2.4, 4, 1)
+    base.rotateY(Math.PI / 4)
+    base.scale(Math.SQRT2 * 0.72, 1, Math.SQRT2 * 0.72)
+    base.translate(0, 1.2, 0)
+    push(base, STONE_BASE)
 
-    for (let i = 0; i < 4; i++) {
-      const a = (i / 4) * Math.PI * 2 + Math.PI / 4
-      const leg = new THREE.CylinderGeometry(0.16, 0.21, legLen, 8)
-      leg.rotateZ(tilt)
-      leg.rotateY(-a)
-      leg.translate(Math.cos(a) * ((hipR + footR) / 2), (hipY + footY) / 2, Math.sin(a) * ((hipR + footR) / 2))
-      push(leg, METAL)
+    keepBox(1.75, 1.75, 2.4, 3.95, PLASTER)
+    // Dark timber bands and corner posts, the way a keep's white walls are framed.
+    keepBox(1.8, 1.8, 2.4, 2.55, TIMBER)
+    for (const x of [-1.72, 1.72]) {
+      for (const z of [-1.72, 1.72]) {
+        const post = new THREE.BoxGeometry(0.16, 1.5, 0.16)
+        post.translate(x, 3.2, z)
+        push(post, TIMBER)
+      }
+    }
+    roof(2.45, 3.95, 0.7)
 
-      const pad = new THREE.CylinderGeometry(0.6, 0.46, 0.26, 12)
-      pad.translate(Math.cos(a) * footR, Math.max(0.13, footY), Math.sin(a) * footR)
-      push(pad, HULL_DARK)
+    keepBox(1.25, 1.25, 4.3, 5.35, PLASTER)
+    roof(1.85, 5.35, 0.65)
+    keepBox(0.85, 0.85, 5.65, 6.4, PLASTER)
+    roof(1.4, 6.4, 0.85, 0.35)
 
-      // A brace from mid-leg back up into the skirt.
-      const braceR = (hipR + footR) * 0.36
-      const brace = new THREE.CylinderGeometry(0.06, 0.06, 1.7, 5)
-      brace.rotateZ(-0.95)
-      brace.rotateY(-a)
-      brace.translate(Math.cos(a) * (braceR + 0.5), 1.55, Math.sin(a) * (braceR + 0.5))
-      push(brace, METAL)
+    // Shachihoko: the gold fish at each end of the top ridge.
+    for (const x of [-0.42, 0.42]) {
+      const fish = new THREE.ConeGeometry(0.13, 0.42, 6)
+      fish.rotateZ(x > 0 ? 0.5 : -0.5)
+      fish.translate(x, 7.38, 0)
+      push(fish, GOLD)
     }
 
-    // Engine bell.
-    const bell = new THREE.CylinderGeometry(0.55, 1.05, 1.0, 14, 1, true)
-    bell.translate(0, 0.85, 0)
-    push(bell, 0x4a4d55)
-
-    /**
-     * The airlock. A short tube poking out of the hull rather than a flat ring laid on it —
-     * a torus can never sit flush against a sphere, and one that tries ends up as an arch
-     * with its bottom hanging in the air.
-     */
-    const collar = new THREE.CylinderGeometry(0.92, 0.92, 0.9, 16, 1, true)
-    collar.rotateX(Math.PI / 2)
-    collar.translate(0, 3.15, 2.25)
-    push(collar, HULL_DARK)
-    // Only the top two-thirds of the ring: a full torus leaves a bar hanging in the gap
-    // the ramp comes out of, which reads as a handle rather than as a hatch frame.
-    const lip = new THREE.TorusGeometry(0.92, 0.1, 6, 20, Math.PI * 1.34)
-    lip.rotateZ(-Math.PI * 0.17)
-    lip.translate(0, 3.15, 2.68)
-    push(lip, TRIM)
+    // The front door and its balcony: dark gate in a timber frame, a deck to step out on.
+    const frame = new THREE.BoxGeometry(1.5, 1.45, 0.12)
+    frame.translate(0, 3.1, 1.78)
+    push(frame, TIMBER)
+    const deck = new THREE.BoxGeometry(2.2, 0.14, 1.05)
+    deck.translate(0, 2.98, 2.25)
+    push(deck, WOOD_RED)
+    for (const x of [-1.05, 1.05]) {
+      const rail = new THREE.BoxGeometry(0.08, 0.45, 1.05)
+      rail.translate(x, 3.25, 2.25)
+      push(rail, WOOD_RED)
+      const leg = new THREE.BoxGeometry(0.12, 2.9, 0.12)
+      leg.translate(x, 1.5, 2.7)
+      push(leg, TIMBER)
+    }
+    // The class banner over the door, in the colony's red.
+    const banner = new THREE.BoxGeometry(1.1, 0.34, 0.05)
+    banner.translate(0, 3.98 - 0.25, 1.83)
+    push(banner, TRIM)
 
     const merged = mergeWithColors(parts, colors)
     this.hull = new THREE.Mesh(merged, hullMaterial())
     this.hull.castShadow = true
     this.hull.receiveShadow = true
     this.group.add(this.hull)
+    // The legs used to set this; the lanterns and the apron are still laid out from it.
+    this.footRadius = 2.9
 
-    // The dark hatch opening, set at the back of the collar so it reads as depth.
     const opening = new THREE.Mesh(
-      new THREE.CircleGeometry(0.9, 20),
-      new THREE.MeshBasicMaterial({ color: 0x05060a, toneMapped: false })
+      new THREE.PlaneGeometry(1.2, 1.25),
+      new THREE.MeshBasicMaterial({ color: 0x1a0f0a, toneMapped: false })
     )
-    opening.position.set(0, 3.15, 2.3)
+    opening.position.set(0, 3.08, 1.85)
     this.group.add(opening)
 
+    // Shoji windows on every face of the upper storeys: warm paper that glows at night.
     const glassParts = []
     const glassColors = []
-    for (let i = 0; i < 5; i++) {
-      const a = (i / 5) * Math.PI * 2 + 0.62
-      const pane = new THREE.CircleGeometry(0.36, 14)
-      pane.rotateY(-a + Math.PI / 2)
-      pane.translate(Math.cos(a) * 2.37, 3.7, Math.sin(a) * 2.37)
-      glassParts.push(pane)
-      glassColors.push(new THREE.Color(GLASS))
+    const pane = (w, h, x, y, z, ry) => {
+      const g = new THREE.PlaneGeometry(w, h)
+      g.rotateY(ry)
+      g.translate(x, y, z)
+      glassParts.push(g)
+      glassColors.push(new THREE.Color(SHOJI))
     }
-    this.glassMaterial = new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: true })
+    for (let i = 0; i < 4; i++) {
+      const ry = (i * Math.PI) / 2
+      const s = Math.sin(ry)
+      const c = Math.cos(ry)
+      for (const off of [-0.45, 0.45]) {
+        pane(0.5, 0.45, c * off + s * 1.27, 4.85, -s * off + c * 1.27, ry)
+      }
+      pane(0.6, 0.35, s * 0.87, 6.05, c * 0.87, ry)
+      if (i !== 0) pane(0.9, 0.5, s * 1.77, 3.3, c * 1.77, ry)
+    }
+    this.glassMaterial = new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: true, side: THREE.DoubleSide })
     this.glass = new THREE.Mesh(mergeWithColors(glassParts, glassColors), this.glassMaterial)
     this.group.add(this.glass)
   }
@@ -185,7 +191,7 @@ export class Ship {
 
     const geo = new THREE.BoxGeometry(1.8, 0.14, length)
     geo.translate(0, 0, length / 2) // pivot at the hatch end
-    const mat = new THREE.MeshStandardMaterial({ color: HULL_DARK, roughness: 0.7, metalness: 0.15 })
+    const mat = new THREE.MeshStandardMaterial({ color: WOOD_RED, roughness: 0.75, metalness: 0 })
     this.ramp = new THREE.Mesh(geo, mat)
     this.ramp.position.set(0, topY, topZ)
     this.ramp.rotation.x = angle
@@ -201,7 +207,7 @@ export class Ship {
       const t = new THREE.BoxGeometry(1.6, 0.05, 0.09)
       t.translate(0, 0.09, (length * i) / steps)
       treads.push(t)
-      treadColors.push(new THREE.Color(0x8e8a80))
+      treadColors.push(new THREE.Color(TIMBER))
     }
     const treadMesh = new THREE.Mesh(mergeWithColors(treads, treadColors), hullMaterial())
     this.ramp.add(treadMesh)
@@ -228,7 +234,7 @@ export class Ship {
     // Beacon on the mast.
     this.beaconMaterial = new THREE.MeshBasicMaterial({ color: 0xff5a4a, toneMapped: true })
     this.beacon = new THREE.Mesh(new THREE.SphereGeometry(0.19, 10, 8), this.beaconMaterial)
-    this.beacon.position.set(0, 6.5, 0)
+    this.beacon.position.set(0, 7.55, 0)
     this.group.add(this.beacon)
 
     // Landing lights ringing the pad.
@@ -240,7 +246,7 @@ export class Ship {
       const l = new THREE.SphereGeometry(0.12, 8, 6)
       l.translate(Math.cos(a) * r, 0.12, Math.sin(a) * r)
       pads.push(l)
-      padColors.push(new THREE.Color(0x9fd8ff))
+      padColors.push(new THREE.Color(0xffc878))
     }
     this.padMaterial = new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: true })
     this.padLights = new THREE.Mesh(mergeWithColors(pads, padColors), this.padMaterial)
@@ -249,7 +255,7 @@ export class Ship {
     // Scorched apron under the ship.
     const apron = new THREE.Mesh(
       new THREE.CircleGeometry((this.footRadius || 3) + 2.3, 32),
-      new THREE.MeshStandardMaterial({ color: 0x2f2c2c, roughness: 1, transparent: true, opacity: 0.65 })
+      new THREE.MeshStandardMaterial({ color: 0xd8cfbf, roughness: 1, transparent: true, opacity: 0.85 })
     )
     apron.rotation.x = -Math.PI / 2
     apron.position.y = 0.05
@@ -274,20 +280,20 @@ export class Ship {
 
   update(dt, elapsed, night) {
     // Beacon: a double-blink, like a real aircraft strobe.
-    const t = elapsed % 2
-    const strobe = t < 0.08 || (t > 0.2 && t < 0.28) ? 1 : 0.08
-    this.beaconMaterial.color.setRGB(3.2 * strobe, 0.35 * strobe, 0.28 * strobe)
+    // A warm lantern breathing on the finial, rather than a landing strobe.
+    const glow = 0.6 + 0.4 * Math.sin(elapsed * 1.6)
+    this.beaconMaterial.color.setRGB(2.6 * glow, 1.5 * glow, 0.55 * glow)
 
     const gain = 0.35 + night * 2.2
-    this.padMaterial.color.setRGB(0.55 * gain, 0.82 * gain, 1.1 * gain)
-    this.glassMaterial.color.setRGB(0.5 * gain, 0.78 * gain, 0.92 * gain)
+    this.padMaterial.color.setRGB(1.1 * gain, 0.78 * gain, 0.42 * gain)
+    this.glassMaterial.color.setRGB(Math.max(0.95, 0.9 * gain), Math.max(0.85, 0.72 * gain), Math.max(0.65, 0.48 * gain))
 
     // Ramp strips brighten while anyone is walking on them.
     this.traffic = Math.max(0, this.traffic - dt * 1.5)
     const busy = Math.min(1, this.traffic)
     const pulse = 0.6 + 0.4 * Math.sin(elapsed * 4)
     const s = (0.5 + night * 1.2) * (1 + busy * pulse * 1.6)
-    this.stripMaterial.color.setRGB(1.0 * s, 0.45 * s, 0.3 * s)
+    this.stripMaterial.color.setRGB(1.1 * s, 0.72 * s, 0.35 * s)
   }
 
   /** Called when an astronaut uses the ramp, so the lights react. */
