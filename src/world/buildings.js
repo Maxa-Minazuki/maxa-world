@@ -835,3 +835,59 @@ export class Scaffolds {
     this.scene.remove(this.mesh)
   }
 }
+
+/**
+ * Maxa World's town: the machiya, pagodas, shrines and shops of TOWN_KINDS, placed round the
+ * office and merged into ONE mesh — so the whole skyline is a single draw call, with the
+ * same atlas, night-glowing windows and planet tint as every workstation.
+ *
+ * `items` is a list of `{ kind, x, y, z, ry, s, seed }` in world space. Returns the mesh,
+ * or null when there is nothing to place.
+ */
+export function createTownMesh(items, accent = 0xd8503a) {
+  const parts = []
+  const names = Object.keys(TOWN_KINDS)
+  for (const it of items) {
+    const c = new Composer()
+    const kind = TOWN_KINDS[it.kind] ? it.kind : names[(it.seed >>> 0) % names.length]
+    TOWN_KINDS[kind](c, mulberry(it.seed || 1))
+    const geo = c.finish()
+    const s = it.s ?? BUILDING_SCALE * 1.5
+    geo.scale(s, s, s)
+    geo.rotateY(it.ry || 0)
+    geo.translate(it.x, it.y || 0, it.z)
+    parts.push(geo)
+  }
+  if (!parts.length) return null
+  const geo = BufferGeometryUtils.mergeGeometries(parts, false)
+  parts.forEach((g) => g.dispose())
+  geo.computeBoundingBox()
+  geo.computeBoundingSphere()
+
+  const uniforms = {
+    uProgress: { value: 1 },
+    uMaxY: { value: geo.boundingBox.max.y },
+    uMinY: { value: geo.boundingBox.min.y - 10 },
+    uAccent: { value: new THREE.Color(accent) },
+    uNight: buildingUniforms.uNight,
+    uTime: buildingUniforms.uTime,
+    uPlanetTint: buildingUniforms.uPlanetTint,
+    uPlanetTintAmount: buildingUniforms.uPlanetTintAmount,
+    uCellAccent: { value: ACCENT_MASK },
+    uCellPlanetTint: { value: PLANET_TINT_MASK },
+    uCellRoughness: { value: ROUGHNESS },
+    uCellMetalness: { value: METALNESS },
+  }
+  const material = decorate(
+    new THREE.MeshStandardMaterial({ map: atlasTexture(), roughness: 0.6, metalness: 0, emissive: 0x000000, side: THREE.FrontSide }),
+    uniforms
+  )
+  const mesh = new THREE.Mesh(geo, material)
+  mesh.name = 'town'
+  mesh.castShadow = true
+  mesh.receiveShadow = true
+  const depth = depthMaterial(uniforms)
+  depth.side = THREE.BackSide
+  mesh.customDepthMaterial = depth
+  return mesh
+}

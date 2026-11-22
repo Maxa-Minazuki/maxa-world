@@ -10,6 +10,7 @@ import { SKY_MARGIN, SKY_MAX_CELLS, setIslandFootprint } from '../world/planet.j
 import { createHexIsland } from '../world/hexisland.js'
 import { bendPoint } from '../core/curve.js'
 import { Sky } from '../world/sky.js'
+import { buildTown } from '../world/town.js'
 import {
   Plot,
   allocateCells,
@@ -405,6 +406,8 @@ export class Colony {
       }
     }
     const ship = shipPosition()
+    this._buildTown(ship, clear)
+    // The ship's apron goes last: _buildGrass reads it off the end of this list.
     clear.push({ x: ship.x, z: ship.z, r: 7.5 })
     this.scatterGroup = createScatter(this.planet, this.settings.get('scatterDensity'), clear, 4242, (x, z) => this.onIsland(x, z))
     this.worldGroup.add(this.scatterGroup)
@@ -412,6 +415,29 @@ export class Colony {
     this._buildGrass(clear)
     // The crew routes around scatter, so a new scatter is a new navigation grid.
     if (this.nav) this._rebuildNavigation()
+  }
+
+  /**
+   * Maxa World's town round the office — street, telegraph poles, houses — sized to how far
+   * the office reaches right now. Rebuilt with the scatter, which is whenever the zones'
+   * footprint changes. Its ground is added to `clear` so no tree grows through a house.
+   */
+  _buildTown(ship, clear) {
+    if (this.town) {
+      this.worldGroup.remove(this.town.group)
+      disposeTree(this.town.group)
+      this.town = null
+    }
+    if (!this.planet.anime) return
+    let extent = Math.hypot(ship.x, ship.z) + 6
+    for (const plot of this.plotOrder) {
+      for (const local of plot.localCenters) {
+        extent = Math.max(extent, Math.hypot(plot.center.x + local.x, plot.center.z + local.z) + 7)
+      }
+    }
+    this.town = buildTown(this.planet, extent, [{ x: ship.x, z: ship.z, r: 8 }])
+    this.worldGroup.add(this.town.group)
+    for (const c of this.town.clear) clear.push(c)
   }
 
   /**
