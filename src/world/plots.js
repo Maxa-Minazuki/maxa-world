@@ -1,6 +1,6 @@
 import * as THREE from 'three'
 import * as BufferGeometryUtils from 'three/addons/utils/BufferGeometryUtils.js'
-import { DECK_TEXTURE_SCALE, KERB_UV, deckSurface, kerbSurface, woodFloorSurface } from './surfaces.js'
+import { DECK_TEXTURE_SCALE, KERB_UV, deckSurface, kerbSurface, woodFloorSurface, tatamiSurface } from './surfaces.js'
 import { atlasTexture, hasPart, part } from './kit.js'
 import { mulberry } from './planet.js'
 import { withCurve } from '../core/curve.js'
@@ -44,6 +44,8 @@ const TILE = CELL * 0.992
  * the slab proud of the roughest ground any plot can be dealt.
  */
 export const DECK_TOP = 0.45
+/** How tall the ryokan's veranda posts stand above the floor — see _buildEaves. */
+const EAVE_HEIGHT = 2.5
 /**
  * How far the slab's underside reaches below y=0.
  *
@@ -408,6 +410,7 @@ export class Plot {
 
     this._buildDeck()
     this._buildBorder()
+    this._buildEaves()
     this._buildPosts()
     this.slots = this._buildSlots()
     this._buildClutter()
@@ -442,8 +445,8 @@ export class Plot {
     // Maxa World: pale, warm stone paving — a street in spring rather than a metal deck —
     // carrying just a breath of the department's accent so neighbouring zones still differ.
     const color = new THREE.Color(0xffffff).lerp(new THREE.Color(this.accent), 0.1)
-    // Maxa World: an office floor of wooden boards rather than a riveted metal deck.
-    const plate = woodFloorSurface()
+    // Maxa World: the ryokan's rooms are floored with tatami rather than a riveted metal deck.
+    const plate = tatamiSurface()
     this.deck = new THREE.Mesh(
       geo,
       new THREE.MeshStandardMaterial({
@@ -516,6 +519,85 @@ export class Plot {
     this.border = new THREE.Mesh(geo, this.borderMaterial)
     this.border.receiveShadow = true
     this.group.add(this.border)
+  }
+
+  /**
+   * Maxa World's ryokan: along every outside edge of a department, a wooden engawa veranda,
+   * timber posts and a lintel, and a short run of tiled eave sloping down and out. The
+   * middle is left open — a house with its roof lifted off — so you can still see everybody
+   * at their desks. One merged, vertex-coloured mesh per department.
+   */
+  _buildEaves() {
+    const parts = []
+    const apothem = TILE * Math.cos(Math.PI / 6)
+    const push = (geo, color) => {
+      const g = geo.index ? geo.toNonIndexed() : geo
+      if (g.attributes.uv) g.deleteAttribute('uv')
+      const c = new THREE.Color(color)
+      const col = new Float32Array(g.attributes.position.count * 3)
+      for (let i = 0; i < col.length; i += 3) c.toArray(col, i)
+      g.setAttribute('color', new THREE.BufferAttribute(col, 3))
+      parts.push(g)
+    }
+    const WOOD = 0x4a3428
+    const DECK = 0x9a6a44
+    const TILE_ROOF = 0x46423f
+    const RIDGE = 0x2f2b29
+    const placeOnEdge = (geo, angle, radial, y) => {
+      geo.rotateY(-angle)
+      return (cx, cz) => geo.translate(cx + Math.cos(angle) * radial, y, cz + Math.sin(angle) * radial)
+    }
+    const postsAt = new Set()
+    const post = (px, pz) => {
+      const k = `${Math.round(px * 4)},${Math.round(pz * 4)}`
+      if (postsAt.has(k)) return
+      postsAt.add(k)
+      const g = new THREE.BoxGeometry(0.16, EAVE_HEIGHT, 0.16)
+      g.translate(px, DECK_TOP + EAVE_HEIGHT / 2, pz)
+      push(g, WOOD)
+    }
+
+    this.cells.forEach((cell, i) => {
+      const { x, z } = this.localCenters[i]
+      for (let edge = 0; edge < 6; edge++) {
+        const dir = HEX_DIRS[EDGE_TO_DIR[edge]]
+        if (this.cellKeys.has(key(cell.q + dir[0], cell.r + dir[1]))) continue
+        const angle = (Math.PI / 3) * edge + Math.PI / 6
+
+        // The engawa: a band of darker boards just inside the edge.
+        const deck = new THREE.BoxGeometry(0.75, 0.05, TILE * 1.0)
+        placeOnEdge(deck, angle, apothem - 0.6, DECK_TOP + 0.03)(x, z)
+        push(deck, DECK)
+
+        // Posts at both corners of the edge and one in the middle, and the lintel over them.
+        for (const ci of [edge, edge + 1]) {
+          const [px, pz] = corner(x, z, ci % 6, TILE * 0.93)
+          post(px, pz)
+        }
+        post(x + Math.cos(angle) * (apothem - 0.3), z + Math.sin(angle) * (apothem - 0.3))
+        const lintel = new THREE.BoxGeometry(0.1, 0.12, TILE * 0.96)
+        placeOnEdge(lintel, angle, apothem - 0.3, DECK_TOP + EAVE_HEIGHT - 0.05)(x, z)
+        push(lintel, WOOD)
+
+        // The eave: tiles sloping down and out past the edge, with a dark ridge on top.
+        const eave = new THREE.BoxGeometry(0.75, 0.05, TILE * 1.03)
+        eave.rotateZ(-0.38)
+        placeOnEdge(eave, angle, apothem + 0.05, DECK_TOP + EAVE_HEIGHT + 0.12)(x, z)
+        push(eave, TILE_ROOF)
+        const ridge = new THREE.BoxGeometry(0.08, 0.07, TILE * 1.02)
+        placeOnEdge(ridge, angle, apothem - 0.3, DECK_TOP + EAVE_HEIGHT + 0.27)(x, z)
+        push(ridge, RIDGE)
+      }
+    })
+
+    if (!parts.length) return
+    const geo = BufferGeometryUtils.mergeGeometries(parts, false)
+    parts.forEach((g) => g.dispose())
+    geo.computeVertexNormals()
+    this.eaves = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85, metalness: 0 }))
+    this.eaves.castShadow = true
+    this.eaves.receiveShadow = true
+    this.group.add(this.eaves)
   }
 
   /** A lamp post on one corner of each cell — the plot's own night lighting. */

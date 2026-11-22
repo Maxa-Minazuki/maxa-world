@@ -328,3 +328,82 @@ export function woodFloorSurface(size = 512) {
   }
   return wood
 }
+
+let tatami = null
+
+/**
+ * Maxa World's ryokan floor: tatami mats, two-to-one, laid in the alternating pattern of a
+ * real room, each with its dark cloth border (heri) and a fine rush weave across it.
+ */
+export function tatamiSurface(size = 512) {
+  if (tatami) return tatami
+  const albedo = canvas(size)
+  const height = canvas(size)
+  const a = albedo.ctx
+  const h = height.ctx
+  const rand = mulberry(0x7a7a)
+  a.fillStyle = '#c9bd84'
+  a.fillRect(0, 0, size, size)
+  h.fillStyle = '#808080'
+  h.fillRect(0, 0, size, size)
+
+  // A 4×4 grid of half-mats: each mat covers two cells, turned alternately.
+  const u = size / 4
+  const mats = [
+    [0, 0, 2, 1], [2, 0, 1, 2], [3, 0, 1, 2], [0, 1, 1, 2],
+    [1, 1, 1, 2], [2, 2, 2, 1], [0, 3, 2, 1], [2, 3, 2, 1],
+  ]
+  const border = Math.max(3, Math.round(size / 90))
+  for (const [cx, cy, w, hh] of mats) {
+    const x = cx * u
+    const y = cy * u
+    const W = w * u
+    const H = hh * u
+    const tone = (rand() - 0.5) * 14
+    a.fillStyle = `rgb(${Math.round(201 + tone)},${Math.round(190 + tone)},${Math.round(128 + tone * 0.6)})`
+    a.fillRect(x, y, W, H)
+    // The rush weave runs along the mat's length.
+    a.strokeStyle = 'rgba(120, 110, 60, 0.18)'
+    a.lineWidth = 1
+    const along = W >= H
+    const step = 5
+    for (let k = step; k < (along ? H : W); k += step) {
+      a.beginPath()
+      if (along) {
+        a.moveTo(x, y + k)
+        a.lineTo(x + W, y + k)
+      } else {
+        a.moveTo(x + k, y)
+        a.lineTo(x + k, y + H)
+      }
+      a.stroke()
+    }
+    // The heri: a dark cloth border on the long sides.
+    a.fillStyle = '#3e3a2a'
+    h.fillStyle = '#5a5a5a'
+    if (along) {
+      a.fillRect(x, y, W, border)
+      a.fillRect(x, y + H - border, W, border)
+      h.fillRect(x, y, W, border)
+      h.fillRect(x, y + H - border, W, border)
+    } else {
+      a.fillRect(x, y, border, H)
+      a.fillRect(x + W - border, y, border, H)
+      h.fillRect(x, y, border, H)
+      h.fillRect(x + W - border, y, border, H)
+    }
+    // The short ends meet the next mat in a fine dark seam.
+    a.strokeStyle = 'rgba(70, 64, 40, 0.6)'
+    a.lineWidth = 2
+    a.strokeRect(x + 1, y + 1, W - 2, H - 2)
+  }
+
+  tatami = {
+    map: texture(albedo.el, THREE.SRGBColorSpace),
+    normalMap: normalFrom(height, 0.9),
+    roughnessMap: texture(albedo.el, THREE.NoColorSpace),
+  }
+  // Real mats are big next to a chibi: one sheet covers twice the deck's usual repeat.
+  for (const t of Object.values(tatami)) t.repeat.set(0.45, 0.45)
+  return tatami
+}
