@@ -106,7 +106,7 @@ const WHITE = 0xffffff
 
 /** The head: a slightly squashed skin-coloured ball with two little ears. Tinted by skin. */
 export function headGeometry(R) {
-  const skull = new THREE.SphereGeometry(R, 28, 20)
+  const skull = new THREE.SphereGeometry(R, 20, 14)
   skull.scale(1, 0.94, 0.96)
   const parts = [paint(skull, WHITE)]
   for (const s of [-1, 1]) parts.push(paint(at(new THREE.SphereGeometry(R * 0.16, 10, 8), s * R * 0.96, -R * 0.05, 0, 0, 0, 0), WHITE))
@@ -119,7 +119,7 @@ const FACE_HALF = 0.8
 export function faceGeometry(R) {
   const a = 1.0 // half-angle across, radians
   const b = 0.92 // half-angle up and down
-  const g = new THREE.SphereGeometry(R * 1.012, 24, 18, Math.PI / 2 - a, a * 2, Math.PI / 2 - b, b * 2)
+  const g = new THREE.SphereGeometry(R * 1.012, 18, 12, Math.PI / 2 - a, a * 2, Math.PI / 2 - b, b * 2)
   g.scale(1, 0.94, 0.96)
   const pos = g.attributes.position
   const uv = new Float32Array(pos.count * 2)
@@ -137,7 +137,7 @@ export function faceGeometry(R) {
 function hairShell(R, { down = 0.56, frontCut = 0.3, s = 1.08 } = {}) {
   // A full sphere with the face region cut away: keep a vertex's triangle unless it sits in
   // front (+z) below the fringe line.
-  const g = new THREE.SphereGeometry(R * s, 28, 20, 0, Math.PI * 2, 0, Math.PI * down)
+  const g = new THREE.SphereGeometry(R * s, 20, 14, 0, Math.PI * 2, 0, Math.PI * down)
   g.scale(1, 0.96, 1)
   const src = g.toNonIndexed()
   const p = src.attributes.position
@@ -328,7 +328,12 @@ export function accessoryGeometries(R) {
  * per-instance colour blended in by the piece's own `aTint`.
  */
 export function chibiMaterial(extra = {}) {
-  const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.72, metalness: 0, ...extra })
+  // Lambert, not PBR: a chibi is a cartoon, and with two dozen of them on screen the specular
+  // and environment terms cost more than they ever showed.
+  const { roughness, metalness, ...rest } = extra
+  void roughness
+  void metalness
+  const mat = new THREE.MeshLambertMaterial({ vertexColors: true, ...rest })
   mat.onBeforeCompile = (shader) => {
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', `#include <common>
@@ -336,6 +341,9 @@ export function chibiMaterial(extra = {}) {
       .replace('#include <color_vertex>', `#include <color_vertex>
         #if defined( USE_INSTANCING_COLOR ) && defined( USE_COLOR )
           vColor.rgb = mix( color.rgb, color.rgb * instanceColor.rgb, aTint );
+        #endif
+        #if defined( USE_BATCHING_COLOR ) && defined( USE_COLOR )
+          vColor.rgb = mix( color.rgb, color.rgb * getBatchingColor( getIndirectIndex( gl_DrawID ) ).rgb, aTint );
         #endif`)
   }
   return mat
@@ -599,4 +607,69 @@ export function cushionGeometry() {
     paint(at(pad, 0, 0.08, -0.12), WHITE),
     paint(at(new THREE.SphereGeometry(0.06, 6, 4), 0, 0.2, -0.12), 0xfff4e0, 0),
   ])
+}
+
+/**
+ * Every haircut, outfit, accessory and cushion of the whole crew in ONE draw call.
+ *
+ * They used to be an instanced mesh per kind — sixteen small draws a frame, and on an
+ * integrated GPU each draw costs more than the handful of triangles in it. A BatchedMesh holds
+ * all the kinds; each kind gets a fixed pool of `capacity` instances, and `view(kind)` hands
+ * back something shaped like an InstancedMesh (setMatrixAt / setColorAt by per-kind index) so
+ * the crew code can keep counting per kind exactly as before. `end(counts)` then shows the
+ * first `counts[kind]` of each pool and hides the rest.
+ */
+export class ChibiPieces {
+  constructor(geometries, capacity, material) {
+    let verts = 0
+    for (const g of geometries.values()) verts += g.attributes.position.count
+    this.mesh = new THREE.BatchedMesh(geometries.size * capacity, verts, 0, material)
+    this.mesh.name = 'chibi-pieces'
+    this.mesh.frustumCulled = false
+    this.mesh.sortObjects = false
+    this.mesh.castShadow = false
+    this.kinds = new Map()
+    this.views = new Map()
+    for (const [name, geo] of geometries) {
+      const gid = this.mesh.addGeometry(geo)
+      const ids = []
+      for (let i = 0; i < capacity; i++) {
+        const id = this.mesh.addInstance(gid)
+        this.mesh.setVisibleAt(id, false)
+        ids.push(id)
+      }
+      this.kinds.set(name, { ids, shown: 0 })
+    }
+  }
+
+  /** An InstancedMesh-shaped handle onto one kind's pool. */
+  view(name) {
+    let v = this.views.get(name)
+    if (!v) {
+      const kind = this.kinds.get(name)
+      if (!kind) return null
+      const mesh = this.mesh
+      v = {
+        setMatrixAt: (k, m) => mesh.setMatrixAt(kind.ids[k], m),
+        setColorAt: (k, c) => mesh.setColorAt(kind.ids[k], c),
+      }
+      this.views.set(name, v)
+    }
+    return v
+  }
+
+  /** Show exactly the first `counts[kind]` instances of each pool. */
+  end(counts) {
+    for (const [name, kind] of this.kinds) {
+      const n = counts[name] || 0
+      for (let k = kind.shown; k < n; k++) this.mesh.setVisibleAt(kind.ids[k], true)
+      for (let k = n; k < kind.shown; k++) this.mesh.setVisibleAt(kind.ids[k], false)
+      kind.shown = n
+    }
+  }
+
+  dispose() {
+    this.mesh.dispose()
+    this.mesh.material.dispose()
+  }
 }

@@ -111,10 +111,12 @@ export function sakuraTree(variant = 0, seed = 1, season = 'spring') {
   const thin = season === 'winter' ? 0.72 : 1
   const rand = mulberry(seed * 7919 + variant * 104729)
   const shapes = [
-    { height: 2.6, spread: 2.3, crown: 1.7, blobs: 11, droop: 0.15 }, // classic rounded
-    { height: 2.2, spread: 3.0, crown: 1.35, blobs: 12, droop: 0.25 }, // wide and spreading
-    { height: 3.0, spread: 1.8, crown: 1.9, blobs: 10, droop: 0.05 }, // tall and upright
-    { height: 2.4, spread: 2.6, crown: 1.5, blobs: 11, droop: 0.55 }, // low and drooping
+    // Fewer, fuller blobs: the same silhouette with far less overdraw — the canopies are the
+    // biggest thing the meadow draws, twice over with the shadow pass.
+    { height: 2.6, spread: 2.3, crown: 1.7, blobs: 8, droop: 0.15 }, // classic rounded
+    { height: 2.2, spread: 3.0, crown: 1.35, blobs: 8, droop: 0.25 }, // wide and spreading
+    { height: 3.0, spread: 1.8, crown: 1.9, blobs: 7, droop: 0.05 }, // tall and upright
+    { height: 2.4, spread: 2.6, crown: 1.5, blobs: 8, droop: 0.55 }, // low and drooping
   ]
   const s = shapes[variant % shapes.length]
   const parts = []
@@ -149,7 +151,7 @@ export function sakuraTree(variant = 0, seed = 1, season = 'spring') {
       centre.y + (rand() - 0.35) * s.crown * 0.9 - s.droop * (r / s.spread) * s.crown,
       THREE.MathUtils.lerp(centre.z + Math.sin(a) * r, near.z, 0.4)
     )
-    const radius = (0.78 + rand() * 0.55) * (s.crown * 0.64) * thin
+    const radius = (0.86 + rand() * 0.55) * (s.crown * 0.66) * thin
     // Detail 0 (20 faces) is enough: the one-mass normals below hide the facets, and only
     // the silhouette stays low-poly. Detail 1 was four times the triangles for the same look.
     const geo = new THREE.IcosahedronGeometry(radius, 0)

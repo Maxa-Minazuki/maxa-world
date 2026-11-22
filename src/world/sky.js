@@ -137,12 +137,13 @@ const SKY_FRAG = /* glsl */ `
       // (azimuth, height) with a falloff upward gives each tower a rounded crown.
       if ( uBank > 0.001 && d.y > -0.02 && d.y < 0.42 ) {
         vec2 q = vec2( az * 5.2 + uCloudTime * 0.0035, d.y * 7.5 );
-        float n = cloudFbm3( q ) + 0.35 * cloudFbm3( q * 2.7 + 3.1 );
+        float n = cloudFbm3( q ) * 1.2;
         float top = 0.12 + 0.24 * cloudFbm3( vec2( az * 1.6 + 7.0, 1.3 ) );
         float dens = n * 0.95 - d.y / top * 0.62 + uBank * 0.18;
         float cover = smoothstep( 0.5, 0.56, dens );
         // Lit from above: bright crowns, blue-grey bellies, in three cel bands.
-        float lit = band( clamp( ( cloudFbm3( q + vec2( 0.0, 0.35 ) ) - n * 0.5 ) * 2.2 + d.y * 3.2 + 0.25, 0.0, 1.0 ), 3.0 );
+        // Lit from above, read off the same noise rather than a second sample of it.
+        float lit = band( clamp( ( n - 0.55 ) * 1.4 + d.y * 3.6 + 0.3, 0.0, 1.0 ), 3.0 );
         vec3 dayC = mix( mix( uRidgeColor, uCloudColor, 0.55 ), uCloudColor * 1.04, lit );
         vec3 nightC = uTop * 0.6 + uHorizon * 0.2;
         col = mix( col, mix( nightC, dayC, uDay ), cover * uDay * 0.98 + cover * ( 1.0 - uDay ) * 0.6 );
@@ -169,7 +170,7 @@ const SKY_FRAG = /* glsl */ `
           vec3 body = mix( uPeakShade, uPeakColor, side );
           // Snow comes down in ragged streaks — ridges and gullies — from the snow line.
           float line = uPeak.z * 0.86 * uPeak.w;
-          float streak = cloudFbm( vec2( az * 70.0, 0.5 ) ) * 0.75 + cloudNoise( vec2( az * 190.0, 3.0 ) ) * 0.25;
+          float streak = cloudFbm3( vec2( az * 70.0, 0.5 ) ) * 0.75 + cloudNoise( vec2( az * 190.0, 3.0 ) ) * 0.25;
           float snowAt = line - uPeak.z * 0.32 * streak * streak;
           float snow = smoothstep( snowAt - 0.002, snowAt + 0.002, d.y );
           vec3 snowC = mix( uSnowColor * mix( 0.72, 0.86, side ), uSnowColor, side );

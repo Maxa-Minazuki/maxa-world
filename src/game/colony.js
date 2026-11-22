@@ -457,9 +457,10 @@ export class Colony {
       blocked: (x, z) => !this.onIsland(x, z) ||
         this.plotOrder.some((plot) => plot.containsWorld(x, z, -0.4)) ||
         (apron && (x - apron.x) ** 2 + (z - apron.z) ** 2 < apron.r * apron.r) ||
-        // No grass through the town's asphalt.
-        (this.town && Math.abs(Math.hypot(x, z) - this.town.street) < this.town.streetHalf),
-      density: this.settings.get('scatterDensity'),
+        // No grass through the town's asphalt, its river or its shrine hill.
+        (this.town && this.town.blocks(x, z)),
+      // Maxa World's town covers the outer meadow, so the grass inside it can be sparser.
+      density: this.settings.get('scatterDensity') * (this.planet.anime ? 0.7 : 1),
       quality: detail === 'high' ? 'high' : detail === 'low' ? 'low' : 'medium',
     })
     if (this.grass) this.worldGroup.add(this.grass.mesh)
@@ -1149,6 +1150,7 @@ export class Colony {
     // One write turns every rotor in the colony.
     buildingUniforms.uTime.value = elapsed
     this.ship.update(dt, elapsed, night)
+    this.town?.update(dt, elapsed, night)
 
     this._growBuildings(dt)
     this.astronauts.update(dt, elapsed)

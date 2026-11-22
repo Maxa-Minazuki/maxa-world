@@ -495,6 +495,43 @@ export const TOWN_KINDS = {
     c.addGeo(box(0.5, 0.5, 0.05, J.ACCENT, { x: 0.85, y: 0.06, z: 0.75 }))
     return 'Zen garden'
   },
+
+  tower(c, rand) {
+    // A Tokyo office tower for the skyline: banded glass floors, a crown, a red air light.
+    const floors = 8 + Math.floor(rand() * 9)
+    const w = 1.3 + rand() * 0.5
+    const d = 1.1 + rand() * 0.4
+    const glass = rand() > 0.5 ? J.GLASS : J.SKY
+    const frame = rand() > 0.5 ? J.WHITE : J.STEEL
+    c.addGeo(box(w + 0.1, 0.2, d + 0.1, J.CHARCOAL))
+    for (let i = 0; i < floors; i++) {
+      const y = 0.2 + i * 0.36
+      c.addGeo(box(w, 0.08, d, frame, { y }))
+      c.addGeo(box(w - 0.04, 0.28, d - 0.04, glass, { y: y + 0.08 }), { emissive: 0.9 })
+    }
+    const top = 0.2 + floors * 0.36
+    c.addGeo(box(w * 0.7, 0.3, d * 0.7, frame, { y: top }))
+    c.addGeo(cyl(0.02, 0.02, 0.6, J.STEEL, { y: top + 0.3, seg: 4 }))
+    c.addGeo(sphere(0.06, J.RED, { y: top + 0.9, seg: 6 }), { emissive: 1 })
+    return 'Office tower'
+  },
+
+  tvTower(c, rand) {
+    // A red-and-white lattice tower in the manner of the city's landmarks: tapering legs,
+    // two observation decks, an antenna mast.
+    const bands = 10
+    for (let i = 0; i < bands; i++) {
+      const t = i / bands
+      const r = 1.3 * (1 - t) ** 1.6 + 0.12
+      const h = 0.62
+      c.addGeo(cyl(r * 0.86, r, h, i % 2 ? J.WHITE : J.RED, { y: i * h, seg: 4, ry: Math.PI / 4 }))
+    }
+    c.addGeo(cyl(0.55, 0.55, 0.32, J.WHITE, { y: 2.4, seg: 10 }), { emissive: 0.8 })
+    c.addGeo(cyl(0.32, 0.32, 0.22, J.WHITE, { y: 4.6, seg: 10 }), { emissive: 0.8 })
+    c.addGeo(cyl(0.05, 0.1, 2.2, J.RED, { y: 6.2, seg: 6 }))
+    c.addGeo(sphere(0.07, J.RED, { y: 8.4, seg: 6 }), { emissive: 1 })
+    return 'TV tower'
+  },
 }
 
 const KIND_IDS = Object.keys(KINDS)
@@ -744,11 +781,12 @@ export function createBuilding({ seed = 1, accent = 0xc96442, kind = null } = {}
   }
 
   const material = decorate(
-    new THREE.MeshStandardMaterial({
+    // Maxa World's workstations are matte timber, paper and tatami: Lambert keeps the atlas,
+    // the department accent and the night glow (decorate() patches chunks Lambert shares),
+    // and drops the PBR terms they never showed. The per-cell roughness/metalness patches
+    // simply find nothing to replace.
+    new THREE.MeshLambertMaterial({
       map: atlasTexture(),
-      // Roughness and metalness arrive per atlas cell; these are only the fallback values.
-      roughness: 0.6,
-      metalness: 0,
       emissive: 0x000000, // additions in the shader are the only emission
       // Single-sided, unlike the procedural buildings this replaced.
       //
@@ -864,30 +902,28 @@ export function createTownMesh(items, accent = 0xd8503a) {
   geo.computeBoundingBox()
   geo.computeBoundingSphere()
 
-  const uniforms = {
-    uProgress: { value: 1 },
-    uMaxY: { value: geo.boundingBox.max.y },
-    uMinY: { value: geo.boundingBox.min.y - 10 },
-    uAccent: { value: new THREE.Color(accent) },
-    uNight: buildingUniforms.uNight,
-    uTime: buildingUniforms.uTime,
-    uPlanetTint: buildingUniforms.uPlanetTint,
-    uPlanetTintAmount: buildingUniforms.uPlanetTintAmount,
-    uCellAccent: { value: ACCENT_MASK },
-    uCellPlanetTint: { value: PLANET_TINT_MASK },
-    uCellRoughness: { value: ROUGHNESS },
-    uCellMetalness: { value: METALNESS },
+  // The town is seen from across the office, not up close: Lambert over the same atlas, with
+  // the windows' night glow carried over, costs a fraction of the workstations' full PBR.
+  const material = new THREE.MeshLambertMaterial({ map: atlasTexture(), side: THREE.FrontSide })
+  material.onBeforeCompile = (shader) => {
+    shader.uniforms.uNight = buildingUniforms.uNight
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', `#include <common>
+        attribute float aEmissive;
+        varying float vEmissive;`)
+      .replace('#include <uv_vertex>', `#include <uv_vertex>
+        vEmissive = aEmissive;`)
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', `#include <common>
+        uniform float uNight;
+        varying float vEmissive;`)
+      .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+        totalEmissiveRadiance += diffuseColor.rgb * vEmissive * ( 0.25 + uNight * 2.4 );`)
   }
-  const material = decorate(
-    new THREE.MeshStandardMaterial({ map: atlasTexture(), roughness: 0.6, metalness: 0, emissive: 0x000000, side: THREE.FrontSide }),
-    uniforms
-  )
+  void accent
   const mesh = new THREE.Mesh(geo, material)
   mesh.name = 'town'
-  mesh.castShadow = true
+  mesh.castShadow = false
   mesh.receiveShadow = true
-  const depth = depthMaterial(uniforms)
-  depth.side = THREE.BackSide
-  mesh.customDepthMaterial = depth
   return mesh
 }

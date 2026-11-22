@@ -4,7 +4,7 @@ import * as BufferGeometryUtils from 'three/addons/utils/BufferGeometryUtils.js'
 import { FACE, FACE_LOOPS } from './faces.js'
 import {
   FaceSheet, EXPRESSIONS, EYE_STYLES, expressionForFrame, profileFor, chibiMaterial,
-  headGeometry, faceGeometry, hairGeometries, outfitGeometries, accessoryGeometries, cushionGeometry,
+  headGeometry, faceGeometry, hairGeometries, outfitGeometries, accessoryGeometries, cushionGeometry, ChibiPieces,
   OUTFITS, ACCESSORIES, ACCESSORY_BONE,
 } from './chibi.js'
 import { animateFace } from './face-animation.js'
@@ -261,11 +261,20 @@ export class Astronauts {
     // Haircuts, outfits and accessories: one instanced mesh per kind, each with its own
     // instance counter, all sharing one material. Named so the generic loops below (shadows,
     // counts, uploads, disposal) treat them like every other worn part.
-    hairGeometries(R * CHIBI_HEAD).forEach((geo, k) => (parts[`hair${k}`] = this._mesh(geo, chibi, capacity, true)))
-    outfitGeometries(R).forEach((geo, k) => (parts[`outfit${k}`] = this._mesh(geo, chibi, capacity, true)))
-    accessoryGeometries(R * CHIBI_HEAD).forEach((geo, k) => (parts[`acc${k}`] = this._mesh(geo, chibi, capacity, true)))
+    const pieces = new Map()
+    hairGeometries(R * CHIBI_HEAD).forEach((geo, k) => pieces.set(`hair${k}`, geo))
+    outfitGeometries(R).forEach((geo, k) => pieces.set(`outfit${k}`, geo))
+    accessoryGeometries(R * CHIBI_HEAD).forEach((geo, k) => pieces.set(`acc${k}`, geo))
     // A zabuton under anyone sitting on the floor — at a desk, or dozing off.
-    parts.seat0 = this._mesh(cushionGeometry(), chibi, capacity, false)
+    pieces.set('seat0', cushionGeometry())
+    // All of them in one batched draw — see ChibiPieces.
+    if (this.pieces) {
+      this.group.remove(this.pieces.mesh)
+      this.pieces.dispose()
+    }
+    this.pieces = new ChibiPieces(pieces, capacity, chibi)
+    for (const g of pieces.values()) g.dispose()
+    this.group.add(this.pieces.mesh)
 
     for (const mesh of Object.values(parts)) {
       mesh.frustumCulled = false // one bounding volume for every agent everywhere is useless
@@ -412,7 +421,7 @@ export class Astronauts {
    * skin (the instance colour) and lit like the rest of the head.
    */
   _faceMaterial() {
-    const mat = new THREE.MeshStandardMaterial({ map: this.faceTexture, roughness: 0.6, metalness: 0 })
+    const mat = new THREE.MeshLambertMaterial({ map: this.faceTexture })
     mat.onBeforeCompile = (shader) => {
       shader.uniforms.uFrameScale = { value: this.faceSheet.frameScale }
       shader.vertexShader = shader.vertexShader
@@ -463,7 +472,7 @@ export class Astronauts {
    * in its next free instance slot, coloured `hex`.
    */
   _wear(name, worn, hex, counts, y = P.headUp, z = 0) {
-    const mesh = this.parts[name]
+    const mesh = this.pieces.view(name)
     if (!mesh) return
     const k = counts[name] || 0
     if (k >= this.capacity) return
@@ -475,7 +484,9 @@ export class Astronauts {
   _applyShadowFlags() {
     const on = this.settings.shadowSize > 0
     for (const [name, mesh] of Object.entries(this.parts)) {
-      const wants = name !== 'face' && name !== 'tip' && name !== 'lamp' && name !== 'visor'
+      // Maxa World: the body and head make the shadow; haircuts, outfits, accessories and
+      // cushions sit inside that silhouette, so they stay out of the shadow pass.
+      const wants = name !== 'face' && name !== 'tip' && name !== 'lamp' && name !== 'visor' && !CHIBI_PART.test(name)
       mesh.castShadow = on && wants
     }
     // The body is the shadow that matters — it is the whole silhouette.
@@ -1657,8 +1668,8 @@ export class Astronauts {
           const k = counts.seat0 || 0
           if (k < this.capacity) {
             counts.seat0 = k + 1
-            this.parts.seat0.setMatrixAt(k, root)
-            this.parts.seat0.setColorAt(k, this._color.setHex(this._personOf(agent).accent))
+            this.pieces.view('seat0').setMatrixAt(k, root)
+            this.pieces.view('seat0').setColorAt(k, this._color.setHex(this._personOf(agent).accent))
           }
         }
         // And whatever a checking astronaut has got out, in its left hand.
@@ -1706,6 +1717,7 @@ export class Astronauts {
     props.end()
     // The glowing parts pulse every frame; the rest only re-upload when something moved slot.
     const animated = new Set(['tip', 'lamp'])
+    this.pieces.end(counts)
     for (const [name, mesh] of Object.entries(this.parts)) {
       const counted = CHIBI_PART.test(name)
       mesh.count = name === 'hammer' ? hands : counted ? counts[name] || 0 : n
@@ -1888,6 +1900,7 @@ export class Astronauts {
       mesh.geometry.dispose()
       mesh.material.dispose()
     }
+    this.pieces?.dispose()
     this._disposeCrew()
     // The bone texture is the rig's, not this instance's — the rig outlives any one colony.
     this.faceTexture.dispose()

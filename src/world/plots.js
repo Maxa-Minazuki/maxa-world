@@ -449,15 +449,9 @@ export class Plot {
     const plate = tatamiSurface()
     this.deck = new THREE.Mesh(
       geo,
-      new THREE.MeshStandardMaterial({
-        color,
-        map: plate.map,
-        normalMap: plate.normalMap,
-        roughnessMap: plate.roughnessMap,
-        normalScale: new THREE.Vector2(0.7, 0.7),
-        roughness: 0.9,
-        metalness: 0,
-      })
+      // Tatami is flat and matte: the weave and borders read from the colour alone, and the
+      // floor is the biggest thing on screen — Lambert, with no normal or roughness lookups.
+      new THREE.MeshLambertMaterial({ color, map: plate.map })
     )
     this.deck.receiveShadow = true
     this.group.add(this.deck)
@@ -594,7 +588,7 @@ export class Plot {
     const geo = BufferGeometryUtils.mergeGeometries(parts, false)
     parts.forEach((g) => g.dispose())
     geo.computeVertexNormals()
-    this.eaves = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85, metalness: 0 }))
+    this.eaves = new THREE.Mesh(geo, new THREE.MeshLambertMaterial({ vertexColors: true }))
     this.eaves.castShadow = true
     this.eaves.receiveShadow = true
     this.group.add(this.eaves)

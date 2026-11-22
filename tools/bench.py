@@ -84,6 +84,12 @@ def main(urls, rounds):
                 results[url].append(res)
                 print(json.dumps(res), flush=True)
                 browser.close()
+    # With two builds, the fair comparison is round by round: each pair ran back to back on
+    # the same chip, so the median of their ratios cancels whatever the laptop's clocks did.
+    if len(urls) == 2:
+        a, b = (results[u] for u in urls)
+        ratios = [x['fps_median'] / y['fps_median'] for x, y in zip(a, b) if y['fps_median']]
+        print(json.dumps({'paired_ratio': round(statistics.median(ratios), 3), 'by_round': [round(r, 3) for r in ratios]}), flush=True)
     for url, runs in results.items():
         print(json.dumps({
             'summary': url,
