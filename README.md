@@ -25,7 +25,7 @@ Jarren Rocks (MIT). It is not affiliated with or endorsed by that project.
 | The face changes with the agent's mood | Eight expressions that follow the session: focused while running, thinking while it waits on you, tears when it fails, a grin when it finishes, closed eyes asleep, and blinking in between |
 | New environment | A ryokan: department rooms floored with tatami under an open roof, ringed round a courtyard with a koi pond and a floating **AI core**; a two-storey gate with an avenue of torii; a whole town round it (see below); four seasons; a painted anime sky with a snow-capped peak |
 | Support for one new AI agent | **Qwen Code** adapter (`server/harnesses/qwen-code.mjs`), written against the file layout of `@qwen-code/qwen-code` 0.28, with 8 tests |
-| Tests pass, performance does not drop | 213 tests, 0 failures on Windows (four upstream tests that failed on Windows are fixed). Frame rate within about 5% of upstream on an integrated GPU, with fewer triangles and draw calls, while drawing a whole town ([measurements](docs/performance.md)) |
+| Tests pass, performance does not drop | 213 tests, 0 failures on Windows (four upstream tests that failed on Windows are fixed). Frame rate within about 3.5% of upstream on an integrated GPU, with a quarter fewer triangles, while drawing a whole town ([measurements](docs/performance.md)) |
 
 <table>
 <tr>
@@ -62,6 +62,28 @@ Jarren Rocks (MIT). It is not affiliated with or endorsed by that project.
 - **Seasons.** Spring sakura, summer green with fireflies, autumn momiji and ginkgo, winter
   snow — pick one in the settings.
 - **Tokyo time.** The sky follows the clock in Tokyo, shown next to the name.
+
+## Seeing what needs you
+
+- **Amber means "needs you", red means "stuck".** Those two colours belong to status alone:
+  departments are coloured in blues, violets, magentas and cyans, the same colour on the
+  sidebar swatch, the plate, the kerb and the roof tiles.
+- **Badges only where they matter.** Over heads there is a ? (needs you), a ! (stuck) or a ✓
+  (done) — nothing over someone who is simply working. The urgent two are nearly twice the
+  size and breathe.
+- **Beacons.** A column of amber or red light stands over every department where somebody
+  needs you, readable from the farthest zoom. A soft chime sounds when a new one appears
+  (the sound button mutes it).
+- **Point at anyone** for their name, status and current task.
+- **Semantic zoom.** Pulled right out you see department names, colours and beacons; in the
+  middle, full plates ("Bilim al · 1 need you · 2 working"); close in, the plates step aside
+  for the classmates. Plates never overlap — the more urgent one wins.
+- **Fly to a department** by clicking it on the map or in the sidebar (0.8 s, eased). The
+  panel lists who is on each task and their status, with **Reply** on anything waiting for
+  you. **Esc** flies back; **Whole world** (9) pulls out over the town; **Home** (0) returns
+  to the courtyard.
+- **Clear view.** Walls on the camera's side of a room turn to glass, the courtyard is open
+  to its pond, and the town fades into a light haze the farther out it stands.
 
 ## Run it
 
@@ -130,5 +152,8 @@ Code…) становится маленьким чиби-человечком �
 - Запуск: `npm install`, затем `npm run dev`. Демо: `http://localhost:5274/?demo`.
 - Новый агент: **Qwen Code**.
 - Тесты: `npm test` (213 тестов, 0 падений на Windows).
-- Производительность: в пределах ~5% от оригинала на встроенной видеокарте, при этом
-  треугольников и вызовов отрисовки меньше ([замеры](docs/performance.md)).
+- Производительность: в пределах ~3,5% от оригинала на встроенной видеокарте, при этом
+  треугольников на четверть меньше ([замеры](docs/performance.md)).
+- Видно, кто ждёт тебя: янтарный — «нужен ты», красный — «застрял»; световые столбы над
+  отделами, подсказка при наведении, семантический зум, плавный перелёт к отделу и кнопка
+  «весь мир» (9).

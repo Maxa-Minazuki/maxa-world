@@ -11,16 +11,21 @@ Machine: the author's laptop, headless Chrome on **Intel UHD Graphics (integrate
 slowest GPU in it, the honest place to look for a regression. Same real thread list for both
 builds (15 Claude Code sessions in one repo).
 
-## Latest (6 rounds)
+## Latest (5 rounds, after the UX pass)
 
 | Build | Median FPS | Triangles | Draw calls |
 | --- | --- | --- | --- |
-| **Maxa World** (ryokan, courtyard, gate, whole town) | **32.9** | **1,007,399** | **114** |
+| **Maxa World** (ryokan, courtyard, gate, whole town, beacons, semantic zoom) | **32.9** | **1,005,837** | **113** |
 | Bot Crossing (upstream `9f7dc65`) | 34.9 | 1,352,533 | 111 |
 
-**Paired ratio 0.944** — about 5% slower on an integrated GPU, while drawing a whole town that
-upstream does not have, with a quarter fewer triangles and the same number of draws. On a
-discrete GPU the difference does not show.
+**Paired ratio 0.965** — about 3.5% slower on an integrated GPU, while drawing a whole town
+that upstream does not have, with a quarter fewer triangles and two more draws. On a discrete
+GPU the difference does not show. (The previous measurement, before the UX pass, was 0.944.)
+
+The UX pass added little to the frame: the beacons are two instanced, unlit draws that only
+carry instances while something needs you; the near-side fade on the room walls is a few
+lines in their fragment shader; the town haze is a few lines in the town's; label overlap
+is one small loop over the departments on the CPU.
 
 ## How it got there
 
