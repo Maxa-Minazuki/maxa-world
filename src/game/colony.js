@@ -1030,7 +1030,11 @@ export class Colony {
     for (const plot of this.plotOrder) {
       const label = plot.label
       if (!label) continue
-      const wanted = !show ? 0 : this.activePlots.has(plot.id) || this.hoveredPlot === plot ? 1 : 0.55
+      let wanted = !show ? 0 : this.activePlots.has(plot.id) || this.hoveredPlot === plot ? 1 : 0.55
+      // Leaning in close is looking at the classmates, not the map: a plate a few metres from
+      // the lens would fill half the screen, so it gets out of the way.
+      const near = this.camera.position.distanceTo(label.position)
+      wanted *= THREE.MathUtils.smoothstep(near, 9, 17)
       const next = THREE.MathUtils.damp(label.material.opacity, wanted, 9, dt)
       label.material.opacity = next
       label.visible = next > 0.01
