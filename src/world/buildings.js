@@ -2,6 +2,7 @@ import * as THREE from 'three'
 import * as BufferGeometryUtils from 'three/addons/utils/BufferGeometryUtils.js'
 import { mulberry } from './planet.js'
 import { ATLAS, CELL, atlasTexture, cellMask, part } from './kit.js'
+import { J, box, cyl, cone, sphere, hipRoof, gableRoof } from './japan-kit.js'
 import { withCurve } from '../core/curve.js'
 
 /**
@@ -146,6 +147,21 @@ class Composer {
     return this
   }
 
+  /**
+   * Add generated geometry from japan-kit.js — already painted into its atlas cell and
+   * placed — with the same per-vertex channels a kit part gets. Takes one geometry or a list.
+   */
+  addGeo(geoOrList, o = {}) {
+    for (const geo of [].concat(geoOrList)) {
+      const count = geo.attributes.position.count
+      geo.setAttribute('aEmissive', new THREE.BufferAttribute(new Float32Array(count).fill(o.emissive || 0), 1))
+      geo.setAttribute('aSpin', new THREE.BufferAttribute(new Float32Array(count), 1))
+      geo.setAttribute('aPivot', new THREE.BufferAttribute(new Float32Array(count * 3), 3))
+      this.parts.push(geo)
+    }
+    return this
+  }
+
   /** Scatter `count` copies of a part around a ring, jittered so it never reads as a pattern. */
   ring(name, count, radius, rand, o = {}) {
     for (let i = 0; i < count; i++) {
@@ -169,101 +185,171 @@ const pick = (rand, list) => list[Math.floor(rand() * list.length)]
 // ── the building catalogue ────────────────────────────────────────────────────────────
 
 /**
- * Each generator gets a placer, a seeded RNG and the repo's accent. They stay deliberately
- * varied in silhouette — dome, mast, slab, derrick — so a plot full of them reads as a town
- * rather than a row of the same shed.
+ * Maxa World's catalogue: a Japanese town, one building per thread. Every generator gets a
+ * placer, a seeded RNG and the repo's accent, and draws from japan-kit.js — so the whole
+ * structure still merges to one geometry. Windows are emissive: they read as warm paper by
+ * day and glow after dark. The accent cell (J.ACCENT) carries the repo's own colour on
+ * noren curtains, banners and signs, which is how a department's buildings read as one.
+ *
+ * Units are the kit's module grid (2 = one base module); the building is scaled after.
  */
 const KINDS = {
-  habitat(c, rand) {
-    c.add(pick(rand, ['basemodule_A', 'basemodule_B', 'basemodule_C', 'basemodule_D']))
-    c.add(pick(rand, ['roofmodule_base', 'roofmodule_cargo_A', 'roofmodule_cargo_B']), { y: DECK })
-    if (rand() > 0.45) c.add('lights', { x: 1.15, z: 0.85, s: 0.85, ry: rand() * 6.28 })
-    if (rand() > 0.6) c.add('containers_A', { x: -1.15, z: 0.9, ry: rand() * 6.28 })
-    return 'Habitat'
+  machiya(c, rand) {
+    // Two-storey townhouse office: timber frame, lattice front, noren over the door.
+    const w = 1.9
+    const d = 1.5
+    c.addGeo(box(w + 0.1, 0.14, d + 0.1, J.STEEL))
+    c.addGeo(box(w, 0.95, d, J.CREAM, { y: 0.14 }))
+    for (const x of [-w / 2, w / 2]) for (const z of [-d / 2, d / 2]) c.addGeo(cyl(0.06, 0.06, 1.9, J.WOOD, { x, z, seg: 4 }))
+    c.addGeo(box(w * 0.7, 0.42, 0.04, J.TATAMI, { y: 0.5, z: d / 2 + 0.01 }), { emissive: 1 })
+    for (let i = 0; i < 7; i++) c.addGeo(box(0.03, 0.46, 0.05, J.WOOD, { x: -w * 0.33 + i * w * 0.11, y: 0.48, z: d / 2 + 0.03 }))
+    c.addGeo(box(0.5, 0.28, 0.03, J.ACCENT, { x: w * 0.3, y: 0.74, z: d / 2 + 0.05 }))
+    c.addGeo(hipRoof(w + 0.5, d + 0.5, 0.32, J.SLATE, { y: 1.09, ridge: 0.5 }))
+    c.addGeo(box(w * 0.82, 0.62, d * 0.8, J.CREAM, { y: 1.2 }))
+    c.addGeo(box(w * 0.6, 0.26, 0.04, J.TATAMI, { y: 1.45, z: d * 0.4 + 0.01 }), { emissive: 1 })
+    c.addGeo(hipRoof(w * 0.82 + 0.45, d * 0.8 + 0.45, 0.42, J.SLATE, { y: 1.82, ridge: 0.45 }))
+    // A vertical shop sign on the corner post.
+    c.addGeo(box(0.1, 0.62, 0.22, J.ACCENT, { x: -w / 2 - 0.1, y: 0.95, z: d / 2 - 0.1 }), { emissive: 0.4 })
+    if (rand() > 0.4) c.addGeo(cyl(0.1, 0.1, 0.18, J.RED, { x: w * 0.42, y: 0.82, z: d / 2 + 0.12, seg: 8 }), { emissive: 1 })
+    return 'Machiya office'
   },
 
-  solar(c, rand) {
-    const cols = 2 + Math.floor(rand() * 2)
-    const rows = 2 + Math.floor(rand() * 2)
-    for (let i = 0; i < cols; i++) {
-      for (let j = 0; j < rows; j++) {
-        c.add('solarpanel', {
-          x: (i - (cols - 1) / 2) * 1.05,
-          z: (j - (rows - 1) / 2) * 0.62,
-          // A whole field tilted the same way is what makes an array read as an array.
-          ry: 0.06 * (rand() - 0.5),
-        })
-      }
+  pagoda(c, rand) {
+    // Three tiers, each a little smaller, under flared roofs; a finial on top.
+    const tiers = 3
+    let y = 0
+    c.addGeo(box(1.5, 0.16, 1.5, J.STEEL))
+    y = 0.16
+    for (let i = 0; i < tiers; i++) {
+      const s = 1.05 - i * 0.2
+      c.addGeo(box(s, 0.5, s, i === 0 ? J.RED : J.CREAM, { y }))
+      c.addGeo(box(s * 0.7, 0.22, 0.04, J.TATAMI, { y: y + 0.16, z: s / 2 + 0.01 }), { emissive: 1 })
+      y += 0.5
+      c.addGeo(hipRoof(s + 0.75, s + 0.75, 0.26, J.SLATE, { y, ridge: 0, lift: 0.14 }))
+      y += 0.2
     }
-    c.add('lights', { x: cols * 0.6, z: -rows * 0.4, s: 0.8 })
-    c.add('containers_B', { x: -cols * 0.6, z: rows * 0.35, ry: 0.4 })
-    return 'Solar array'
+    c.addGeo(cyl(0.035, 0.05, 0.7, J.ACCENT, { y, seg: 6 }), { emissive: 0.3 })
+    for (let i = 0; i < 3; i++) c.addGeo(cyl(0.1 - i * 0.015, 0.1 - i * 0.015, 0.03, J.ACCENT, { y: y + 0.18 + i * 0.13, seg: 8 }))
+    return 'Pagoda'
   },
 
-  antenna(c, rand) {
-    // The tall turbine mast — the only silhouette in the pack that breaks the skyline. The
-    // tower is taken *solo* so the rotor can be put back on as a part that turns.
-    const tall = rand() > 0.3
-    const [tower, hub] = tall ? ['windturbine_tall', 2.05] : ['windturbine_low', 0.89]
-    c.add(tower, { solo: true })
-    // Slow: a turbine that whips round reads as a desk fan. A little over half a minute a
-    // turn, jittered so a row of them never falls into step.
-    c.add(`${tower}_fan`, { y: hub, spin: 0.17 + rand() * 0.09 })
-    c.add('containers_C', { x: 0.9, z: 0.75, ry: rand() * 6.28 })
-    if (rand() > 0.5) c.add('lights', { x: -0.95, z: -0.7, s: 0.8 })
-    return 'Relay mast'
+  kura(c, rand) {
+    // Storehouse: thick white walls over a dark tiled skirt, small barred windows.
+    c.addGeo(box(1.7, 0.12, 1.3, J.STEEL))
+    c.addGeo(box(1.5, 0.38, 1.1, J.CHARCOAL, { y: 0.12 }))
+    c.addGeo(box(1.5, 0.85, 1.1, J.WHITE, { y: 0.5 }))
+    c.addGeo(box(0.3, 0.3, 0.05, J.INK, { x: 0.35, y: 0.95, z: 0.56 }))
+    c.addGeo(box(0.3, 0.3, 0.05, J.INK, { x: -0.35, y: 0.95, z: 0.56 }))
+    c.addGeo(box(0.5, 0.62, 0.06, J.WOOD, { y: 0.12, z: 0.56 }))
+    c.addGeo(box(0.42, 0.14, 0.03, J.ACCENT, { y: 0.88, z: 0.6 }))
+    c.addGeo(gableRoof(1.85, 1.45, 0.48, J.SLATE, { y: 1.35 }))
+    c.addGeo(box(1.9, 0.07, 0.12, J.WHITE, { y: 1.8 }))
+    if (rand() > 0.5) c.addGeo(cyl(0.15, 0.17, 0.32, J.TIMBER, { x: 1.05, z: 0.5, seg: 8 }))
+    return 'Storehouse'
   },
 
-  silo(c, rand) {
-    c.add(pick(rand, ['cargodepot_A', 'cargodepot_B', 'cargodepot_C']))
-    if (rand() > 0.5) c.add(pick(rand, ['cargo_A_stacked', 'cargo_B_stacked']), { x: 1.35, z: 0.4, ry: rand() * 6.28 })
-    return 'Storage'
+  shop(c, rand) {
+    // Corner shop: big glazed front under a striped accent awning, a vending machine outside.
+    c.addGeo(box(1.8, 0.1, 1.3, J.STEEL))
+    c.addGeo(box(1.6, 1.15, 1.1, J.CREAM, { y: 0.1 }))
+    c.addGeo(box(1.2, 0.6, 0.04, J.SKY, { y: 0.25, z: 0.56 }), { emissive: 0.8 })
+    c.addGeo(box(1.7, 0.06, 0.5, J.ACCENT, { y: 0.98, z: 0.78, rx: 0.32 }))
+    c.addGeo(box(1.3, 0.24, 0.04, J.WHITE, { y: 1.0, z: 0.57 }), { emissive: 0.6 })
+    c.addGeo(box(1.75, 0.1, 1.25, J.CHARCOAL, { y: 1.25 }))
+    c.addGeo(box(0.34, 0.68, 0.3, rand() > 0.5 ? J.RED : J.GLASS, { x: 1.0, y: 0.1, z: 0.55 }))
+    c.addGeo(box(0.24, 0.3, 0.02, J.WHITE, { x: 1.0, y: 0.42, z: 0.71 }), { emissive: 1 })
+    if (rand() > 0.4) c.addGeo(cyl(0.12, 0.12, 0.6, J.STEEL, { x: -1.05, y: 0.1, z: 0.6, seg: 6 }))
+    return 'Corner shop'
   },
 
-  greenhouse(c, rand) {
-    // The geodesic-topped module — the pack's own biodome.
-    c.add('basemodule_E')
-    c.ring('containers_D', 2 + Math.floor(rand() * 2), 1.45, rand)
-    return 'Greenhouse'
+  teahouse(c, rand) {
+    // Open tea pavilion on a timber deck: posts, a low roof, a red bench and parasol.
+    c.addGeo(box(1.9, 0.22, 1.5, J.TIMBER))
+    c.addGeo(box(1.3, 0.04, 1.0, J.TATAMI, { y: 0.22 }))
+    for (const x of [-0.75, 0.75]) for (const z of [-0.55, 0.55]) c.addGeo(cyl(0.05, 0.05, 0.95, J.WOOD, { x, z, y: 0.22, seg: 4 }))
+    c.addGeo(box(1.5, 0.5, 0.05, J.TATAMI, { y: 0.5, z: -0.55 }), { emissive: 1 })
+    c.addGeo(hipRoof(2.2, 1.85, 0.42, J.SLATE, { y: 1.15, ridge: 0.3 }))
+    c.addGeo(box(0.9, 0.08, 0.32, J.RED, { x: 0.15, y: 0.3, z: 0.95 }))
+    c.addGeo(box(0.9, 0.22, 0.05, J.WOOD, { x: 0.15, y: 0.08, z: 0.95 }))
+    c.addGeo(cyl(0.02, 0.02, 1.0, J.WOOD, { x: -0.75, y: 0.22, z: 0.95, seg: 4 }))
+    c.addGeo(cone(0.55, 0.22, J.RED, { x: -0.75, y: 1.12, z: 0.95, seg: 10 }))
+    return 'Tea house'
   },
 
-  reactor(c, rand) {
-    c.add('drill_structure')
-    c.ring('cargo_A', 3, 1.35, rand)
-    if (rand() > 0.5) c.add('lights', { x: -1.2, z: 1.0, s: 0.9 })
-    return 'Reactor'
-  },
-
-  tower(c, rand) {
-    c.add('structure_tall')
-    c.add('lights', { y: 2.0, s: 0.7 })
-    if (rand() > 0.5) c.add('containers_A', { x: 1.15, z: 0.95, ry: rand() * 6.28 })
-    return 'Tower'
-  },
-
-  workshop(c, rand) {
-    c.add('basemodule_garage')
-    c.add('roofmodule_solarpanels', { y: DECK })
-    // Something parked outside: an empty forecourt reads as unfinished.
-    if (rand() > 0.3) {
-      c.add(pick(rand, ['spacetruck', 'spacetruck_large']), { x: 1.55, z: 0.3, ry: Math.PI / 2 + (rand() - 0.5) * 0.5 })
+  office(c, rand) {
+    // A modern little office block: glass bands, a rooftop garden, the repo's sign on top.
+    const floors = 2 + Math.floor(rand() * 2)
+    c.addGeo(box(1.6, 0.1, 1.4, J.STEEL))
+    for (let i = 0; i < floors; i++) {
+      c.addGeo(box(1.4, 0.18, 1.2, J.WHITE, { y: 0.1 + i * 0.62 }))
+      c.addGeo(box(1.32, 0.44, 1.12, J.GLASS, { y: 0.28 + i * 0.62 }), { emissive: 0.9 })
     }
-    if (rand() > 0.5) c.add('spacetruck_trailer', { x: 1.55, z: 1.35, ry: Math.PI / 2 })
-    return 'Workshop'
+    const top = 0.1 + floors * 0.62
+    c.addGeo(box(1.4, 0.12, 1.2, J.WHITE, { y: top }))
+    c.addGeo(box(1.2, 0.08, 1.0, J.MOSS, { y: top + 0.12 }))
+    for (let i = 0; i < 3; i++) c.addGeo(sphere(0.14 + rand() * 0.05, J.MOSS, { x: -0.4 + i * 0.4, y: top + 0.18, z: (rand() - 0.5) * 0.5, seg: 6 }))
+    c.addGeo(box(0.9, 0.3, 0.06, J.ACCENT, { y: top + 0.2, z: 0.62 }), { emissive: 0.7 })
+    return 'Studio office'
   },
 
-  pad(c, rand) {
-    c.add(rand() > 0.35 ? 'landingpad_large' : 'landingpad_small')
-    if (rand() > 0.4) c.add(pick(rand, ['lander_A', 'lander_B']), { y: 0.5, ry: rand() * 6.28 })
-    else c.add('lander_base', { y: 0.5, ry: rand() * 6.28 })
-    return 'Landing pad'
+  shrine(c, rand) {
+    // A small shrine: vermilion torii in front, the hall behind on a stone base.
+    c.addGeo(box(1.3, 0.2, 1.0, J.STEEL, { z: -0.35 }))
+    c.addGeo(box(1.0, 0.6, 0.75, J.WOOD, { y: 0.2, z: -0.35 }))
+    c.addGeo(box(0.6, 0.4, 0.04, J.TATAMI, { y: 0.3, z: 0.03 }), { emissive: 1 })
+    c.addGeo(gableRoof(1.45, 1.2, 0.5, J.SLATE, { y: 0.8, z: -0.35 }))
+    c.addGeo(box(0.16, 0.06, 0.16, J.ACCENT, { y: 1.3, z: -0.35 }))
+    // Torii: two posts, a lintel and the upswept top beam.
+    const tz = 0.85
+    for (const x of [-0.55, 0.55]) c.addGeo(cyl(0.06, 0.07, 1.15, J.RED, { x, z: tz, seg: 8 }))
+    c.addGeo(box(1.35, 0.08, 0.1, J.RED, { y: 0.88, z: tz }))
+    c.addGeo(box(1.6, 0.1, 0.14, J.INK, { y: 1.13, z: tz }))
+    c.addGeo(box(0.12, 0.2, 0.05, J.ACCENT, { y: 0.92, z: tz + 0.06 }))
+    return 'Shrine'
   },
 
-  lab(c, rand) {
-    c.add(pick(rand, ['basemodule_C', 'basemodule_A']))
-    c.add('roofmodule_cargo_C', { y: DECK })
-    c.ring(pick(rand, ['containers_B', 'containers_C']), 2, 1.4, rand)
-    return 'Lab'
+  yatai(c, rand) {
+    // A ramen cart: timber counter, a cloth roof, red lanterns, a stool or two.
+    c.addGeo(box(1.5, 0.55, 0.8, J.TIMBER, { y: 0.12 }))
+    for (const x of [-0.45, 0.45]) c.addGeo(cyl(0.16, 0.16, 0.06, J.INK, { x, y: 0.12, z: 0.42, rx: Math.PI / 2, seg: 10 }))
+    c.addGeo(box(1.6, 0.06, 0.4, J.WOOD, { y: 0.67, z: 0.4 }))
+    for (const x of [-0.7, 0.7]) c.addGeo(cyl(0.03, 0.03, 0.75, J.WOOD, { x, y: 0.67, z: -0.3, seg: 4 }))
+    c.addGeo(box(1.7, 0.05, 1.1, J.ACCENT, { y: 1.42, z: 0.05, rx: -0.12 }))
+    c.addGeo(box(1.5, 0.3, 0.03, J.ACCENT, { y: 1.12, z: 0.55 }))
+    for (const x of [-0.5, 0, 0.5]) c.addGeo(sphere(0.11, J.RED, { x, y: 0.95, z: 0.62, sy: 1.25, seg: 8 }), { emissive: 1 })
+    for (const x of [-0.4, 0.4]) c.addGeo(cyl(0.12, 0.12, 0.36, J.RED, { x, z: 0.95, seg: 8 }))
+    return 'Ramen stall'
+  },
+
+  school(c, rand) {
+    // A long school wing with a clock tower in the middle.
+    c.addGeo(box(2.2, 0.1, 1.1, J.STEEL))
+    c.addGeo(box(2.0, 1.0, 0.9, J.CREAM, { y: 0.1 }))
+    for (let i = 0; i < 4; i++) {
+      for (let j = 0; j < 2; j++) c.addGeo(box(0.32, 0.22, 0.04, J.SKY, { x: -0.75 + i * 0.5, y: 0.25 + j * 0.42, z: 0.46 }), { emissive: 0.8 })
+    }
+    c.addGeo(box(2.1, 0.08, 1.0, J.CHARCOAL, { y: 1.1 }))
+    c.addGeo(box(0.6, 0.75, 0.6, J.CREAM, { y: 1.18 }))
+    c.addGeo(cyl(0.2, 0.2, 0.04, J.WHITE, { y: 1.55, z: 0.31, rx: Math.PI / 2, seg: 14 }), { emissive: 0.6 })
+    c.addGeo(box(0.03, 0.15, 0.02, J.INK, { y: 1.55, z: 0.34 }))
+    c.addGeo(hipRoof(0.85, 0.85, 0.35, J.SLATE, { y: 1.93, ridge: 0 }))
+    c.addGeo(box(0.6, 0.16, 0.04, J.ACCENT, { y: 0.98, z: 0.47 }))
+    return 'School'
+  },
+
+  garden(c, rand) {
+    // A zen garden: raked gravel, standing stones, a lantern, a small red bridge over a pond.
+    c.addGeo(box(2.0, 0.06, 1.6, J.GRAVEL))
+    c.addGeo(box(0.9, 0.03, 0.6, J.GLASS, { x: 0.35, y: 0.06, z: 0.35 }), { emissive: 0.2 })
+    c.addGeo(box(0.16, 0.08, 0.75, J.RED, { x: 0.35, y: 0.14, z: 0.35, ry: Math.PI / 2 }))
+    for (let i = 0; i < 3; i++) c.addGeo(sphere(0.16 + rand() * 0.12, J.STEEL, { x: -0.6 + rand() * 0.3, z: -0.5 + i * 0.35, sy: 0.7, seg: 6 }))
+    c.addGeo(box(0.3, 0.1, 0.3, J.STEEL, { x: -0.6, z: 0.5 }))
+    c.addGeo(cyl(0.05, 0.06, 0.42, J.STEEL, { x: -0.6, y: 0.1, z: 0.5, seg: 6 }))
+    c.addGeo(box(0.22, 0.2, 0.22, J.TATAMI, { x: -0.6, y: 0.52, z: 0.5 }), { emissive: 1 })
+    c.addGeo(cone(0.26, 0.18, J.STEEL, { x: -0.6, y: 0.72, z: 0.5, seg: 6 }))
+    c.addGeo(sphere(0.32, J.MOSS, { x: 0.7, z: -0.45, sy: 0.8, seg: 8 }))
+    c.addGeo(box(0.5, 0.5, 0.05, J.ACCENT, { x: 0.85, y: 0.06, z: 0.75 }))
+    return 'Zen garden'
   },
 }
 

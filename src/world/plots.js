@@ -436,7 +436,9 @@ export class Plot {
     // rather than compete with them — but its rim faces sideways, so whatever the top reads
     // as in full sun the edge reads as one stop darker, and a backdrop that goes to nothing
     // at the plot boundary just looks like a hole.
-    const color = new THREE.Color(this.accent).offsetHSL(0, -0.38, 0).multiplyScalar(0.9)
+    // Maxa World: pale, warm stone paving — a street in spring rather than a metal deck —
+    // carrying just a breath of the department's accent so neighbouring zones still differ.
+    const color = new THREE.Color(0xd9cfc0).lerp(new THREE.Color(this.accent), 0.12).multiplyScalar(1.9)
     const plate = deckSurface()
     this.deck = new THREE.Mesh(
       geo,
@@ -446,8 +448,8 @@ export class Plot {
         normalMap: plate.normalMap,
         roughnessMap: plate.roughnessMap,
         normalScale: new THREE.Vector2(0.7, 0.7),
-        roughness: 0.82,
-        metalness: 0.18,
+        roughness: 0.9,
+        metalness: 0,
       })
     )
     this.deck.receiveShadow = true
