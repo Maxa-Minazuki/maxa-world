@@ -3,7 +3,8 @@ import { PLANETS } from '../world/planet.js'
 import { TIMES, systemTimeOfDay } from '../world/sky.js'
 import { STATUS_LABEL } from '../game/colony.js'
 import { searchThreads } from '../game/search.js'
-import { FACE, FRAME_COLS, FRAME_ROWS } from '../agents/faces.js'
+import { FACE } from '../agents/faces.js'
+import { MOODS, MAX_PEOPLE, moodForFrame } from '../agents/face-pack.js'
 import { PLOT_PALETTE, hashString } from '../world/plots.js'
 
 /**
@@ -421,7 +422,7 @@ export class Hud {
     this.avatarTmp.width = 108
     this.avatarTmp.height = 108
     this.avatarTmpCtx = this.avatarTmp.getContext('2d')
-    this._avatarState = { frame: -1, color: '' }
+    this._avatarState = { key: '' }
   }
 
   _wire() {
@@ -796,6 +797,8 @@ export class Hud {
     const bits = [
       `<span class="tag"><i class="swatch" style="background:${hex(agent.trim.getHex())}"></i>${escapeHtml(status)}</span>`,
     ]
+    // Which classmate this is — the face on the bot is theirs.
+    if (agent.personName) bits.push(`<span class="tag who">👤 ${escapeHtml(agent.personName)}</span>`)
     // The repo is the panel's own heading now, so the card says what the *thread* is —
     // starting with whose it is, since that decides what Open can do.
     if (thread.harnessName) bits.push(`<span class="tag">${escapeHtml(thread.harnessName)}</span>`)
@@ -942,42 +945,37 @@ export class Hud {
     this.actions.viewportChanged?.({ width, height, right, bottom })
   }
 
-  /** Redraw the card's face so it blinks in step with the astronaut it belongs to. */
+  /**
+   * Redraw the card's face: the classmate's own photo (or portrait) in the mood the agent is
+   * in right now, inside a ring of its status colour, with their name under it. Reads the
+   * same atlas the faces in the world sample — see agents/face-pack.js.
+   */
   updateAvatar(faceAtlasCanvas) {
     if (!this.selected || !faceAtlasCanvas) return
     const agent = this.selected.agent
-    const frame = agent.faceFrame ?? FACE.idle
-    const color = agent.eye
-    const css = cssFromGlow(color)
-    if (this._avatarState.frame === frame && this._avatarState.color === css) return
-    this._avatarState = { frame, color: css }
+    const mood = moodForFrame(agent.faceFrame ?? FACE.idle)
+    const person = agent.person ?? 0
+    const css = cssFromGlow(agent.eye)
+    const key = `${person}:${mood}:${css}`
+    if (this._avatarState.key === key) return
+    this._avatarState = { key }
 
     const size = 108
-    const cell = faceAtlasCanvas.width / FRAME_COLS
-    const sx = (frame % FRAME_COLS) * cell
-    const sy = Math.floor(frame / FRAME_COLS) * (faceAtlasCanvas.height / FRAME_ROWS)
-
-    // The atlas is an opaque white-on-black mask, so the tint is a `multiply`, not a
-    // `source-in`: black stays black and the white features take the eye colour. Keying on
-    // alpha instead would flood the whole cell, because every pixel in it is opaque.
-    const t = this.avatarTmpCtx
-    t.globalCompositeOperation = 'source-over'
-    t.clearRect(0, 0, size, size)
-    t.drawImage(faceAtlasCanvas, sx, sy, cell, cell, 0, 0, size, size)
-    t.globalCompositeOperation = 'multiply'
-    t.fillStyle = css
-    t.fillRect(0, 0, size, size)
-    t.globalCompositeOperation = 'source-over'
-
+    const cellW = faceAtlasCanvas.width / MOODS.length
+    const cellH = faceAtlasCanvas.height / MAX_PEOPLE
     const c = this.avatarCtx
-    c.fillStyle = '#06070c'
-    c.fillRect(0, 0, size, size)
-    c.drawImage(this.avatarTmp, 0, 0)
-    // Scanlines, so the card's face reads as the same little screen as the one in the world.
-    c.globalAlpha = 0.2
-    c.fillStyle = '#000'
-    for (let y = 0; y < size; y += 3) c.fillRect(0, y, size, 1)
-    c.globalAlpha = 1
+    c.clearRect(0, 0, size, size)
+    c.save()
+    c.beginPath()
+    c.arc(size / 2, size / 2, size / 2 - 5, 0, Math.PI * 2)
+    c.clip()
+    c.drawImage(faceAtlasCanvas, mood * cellW, person * cellH, cellW, cellH, 0, 0, size, size)
+    c.restore()
+    c.lineWidth = 6
+    c.strokeStyle = css
+    c.beginPath()
+    c.arc(size / 2, size / 2, size / 2 - 4, 0, Math.PI * 2)
+    c.stroke()
   }
 
   setFps(perf, viewport, extra) {
@@ -1369,7 +1367,7 @@ const TEMPLATE = `
   <div class="pair">
     <button class="btn primary" id="btn-open" title="Open this thread in the harness it came from (Enter)">${ICON.open} Open</button>
     <button class="btn" id="btn-viewed" title="Stop this thread asking for you until it moves on again (V)">${ICON.eye} Viewed</button>
-    <button class="btn" id="btn-archive" title="Archive — this bot walks back to the ship (A)">${ICON.archive} Archive</button>
+    <button class="btn" id="btn-archive" title="Archive — this classmate walks back to Maxa HQ (A)">${ICON.archive} Archive</button>
   </div>
 </div>
 
@@ -1384,7 +1382,7 @@ const TEMPLATE = `
 <div class="help">
   <div class="sheet panel">
     <h2>Maxa World</h2>
-    <p class="sub">Every coding-agent thread on this machine is a bot. They walk out of the ship, claim a plot for their repo, and build. Click one to open its thread; click a zone — its deck or its name — for the repo itself, and start a new conversation there. Hide a repo from that panel if you would rather not see it — its threads stay in your harness, and you can show it again from the list. Navigation works like Google Earth — drag the ground itself, right-drag to tilt, scroll to zoom in on whatever is under the cursor.</p>
+    <p class="sub">Every coding-agent thread on this machine is a classmate from IS23-11k. They walk out of Maxa HQ, claim a street for their repo, and get to work on a laptop. Click one to open its thread; click a zone — its deck or its name — for the repo itself, and start a new conversation there. Hide a repo from that panel if you would rather not see it — its threads stay in your harness, and you can show it again from the list. Navigation works like Google Earth — drag the ground itself, right-drag to tilt, scroll to zoom in on whatever is under the cursor.</p>
     <div class="cols">
       <div>
         <div class="k"><span>Drag the ground</span><kbd>drag</kbd></div>

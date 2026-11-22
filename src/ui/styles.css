@@ -543,14 +543,13 @@ body {
 }
 
 .thread-pop .avatar {
-  width: 46px;
-  height: 46px;
-  border-radius: 12px;
+  width: 54px;
+  height: 54px;
+  border-radius: 50%;
   flex: none;
   display: grid;
   place-items: center;
-  background: #06070c;
-  border: 1px solid var(--line);
+  background: transparent;
   position: relative;
   overflow: hidden;
 }
