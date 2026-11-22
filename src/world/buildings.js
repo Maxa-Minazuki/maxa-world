@@ -901,24 +901,49 @@ export function createTownMesh(items, accent = 0xd8503a) {
   parts.forEach((g) => g.dispose())
   geo.computeBoundingBox()
   geo.computeBoundingSphere()
+  let nearest = Infinity
+  let farthest = 0
+  for (const it of items) {
+    const r = Math.hypot(it.x, it.z)
+    nearest = Math.min(nearest, r)
+    farthest = Math.max(farthest, r)
+  }
+  // Haze starts a little past the nearest house and is full by the farthest.
+  const hazeRange = new THREE.Vector2(nearest + 10, Math.max(nearest + 30, farthest))
 
   // The town is seen from across the office, not up close: Lambert over the same atlas, with
   // the windows' night glow carried over, costs a fraction of the workstations' full PBR.
   const material = new THREE.MeshLambertMaterial({ map: atlasTexture(), side: THREE.FrontSide })
   material.onBeforeCompile = (shader) => {
     shader.uniforms.uNight = buildingUniforms.uNight
+    shader.uniforms.uHazeR = { value: hazeRange }
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', `#include <common>
         attribute float aEmissive;
-        varying float vEmissive;`)
+        varying float vEmissive;
+        varying float vTownR;`)
       .replace('#include <uv_vertex>', `#include <uv_vertex>
         vEmissive = aEmissive;`)
+      .replace('#include <begin_vertex>', `#include <begin_vertex>
+        vTownR = length( ( modelMatrix * vec4( transformed, 1.0 ) ).xz );`)
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', `#include <common>
         uniform float uNight;
-        varying float vEmissive;`)
+        uniform vec2 uHazeR;
+        varying float vEmissive;
+        varying float vTownR;`)
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
         totalEmissiveRadiance += diffuseColor.rgb * vEmissive * ( 0.25 + uNight * 2.4 );`)
+      // Maxa World: aerial perspective. The farther a house stands from the office, the
+      // more its colour gives way to a pale, cool haze, so the ring of town frames the
+      // departments instead of competing with them.
+      .replace('#include <fog_fragment>', `{
+          float h = smoothstep( uHazeR.x, uHazeR.y, vTownR );
+          float lum = dot( gl_FragColor.rgb, vec3( 0.299, 0.587, 0.114 ) );
+          vec3 haze = mix( vec3( lum ) * vec3( 0.96, 0.98, 1.06 ), vec3( 0.80, 0.83, 0.92 ), 0.35 * ( 1.0 - uNight ) );
+          gl_FragColor.rgb = mix( gl_FragColor.rgb, haze, h * 0.6 );
+        }
+        #include <fog_fragment>`)
   }
   void accent
   const mesh = new THREE.Mesh(geo, material)

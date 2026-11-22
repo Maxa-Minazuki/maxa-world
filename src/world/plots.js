@@ -542,8 +542,10 @@ export class Plot {
     const WOOD = 0x4a3428
     const DECK = 0x9a6a44
     // The roof tiles carry the department's colour, so a room reads as its repo from the air.
-    const TILE_ROOF = new THREE.Color(0x46423f).lerp(new THREE.Color(this.accent), 0.5).getHex()
-    const RIDGE = 0x2f2b29
+    // Lighter than real kawara: from above, a ring of near-black eaves read as heavy bars
+    // round every room.
+    const TILE_ROOF = new THREE.Color(0x77716b).lerp(new THREE.Color(this.accent), 0.45).getHex()
+    const RIDGE = 0x4a4440
     const placeOnEdge = (geo, angle, radial, y) => {
       geo.rotateY(-angle)
       return (cx, cz) => geo.translate(cx + Math.cos(angle) * radial, y, cz + Math.sin(angle) * radial)
@@ -581,12 +583,12 @@ export class Plot {
         push(lintel, WOOD)
 
         // The eave: tiles sloping down and out past the edge, with a dark ridge on top.
-        const eave = new THREE.BoxGeometry(0.75, 0.05, TILE * 1.03)
+        const eave = new THREE.BoxGeometry(0.46, 0.04, TILE * 1.03)
         eave.rotateZ(-0.38)
-        placeOnEdge(eave, angle, apothem + 0.05, DECK_TOP + EAVE_HEIGHT + 0.12)(x, z)
+        placeOnEdge(eave, angle, apothem - 0.05, DECK_TOP + EAVE_HEIGHT + 0.08)(x, z)
         push(eave, TILE_ROOF)
-        const ridge = new THREE.BoxGeometry(0.08, 0.07, TILE * 1.02)
-        placeOnEdge(ridge, angle, apothem - 0.3, DECK_TOP + EAVE_HEIGHT + 0.27)(x, z)
+        const ridge = new THREE.BoxGeometry(0.06, 0.05, TILE * 1.02)
+        placeOnEdge(ridge, angle, apothem - 0.24, DECK_TOP + EAVE_HEIGHT + 0.17)(x, z)
         push(ridge, RIDGE)
       }
     })
@@ -595,7 +597,7 @@ export class Plot {
     const geo = BufferGeometryUtils.mergeGeometries(parts, false)
     parts.forEach((g) => g.dispose())
     geo.computeVertexNormals()
-    this.eaves = new THREE.Mesh(geo, new THREE.MeshLambertMaterial({ vertexColors: true }))
+    this.eaves = new THREE.Mesh(geo, nearSideFadeMaterial(new THREE.Vector3(this.middle.x - this.center.x, 0, this.middle.z - this.center.z)))
     this.eaves.castShadow = true
     this.eaves.receiveShadow = true
     this.group.add(this.eaves)
@@ -775,6 +777,42 @@ export class Plot {
  * shader, so they stay upright and legible from any camera angle without a per-frame
  * lookAt on the CPU.
  */
+/**
+ * Maxa World: the walls and eaves on the side of a room facing the camera turn to ghosts,
+ * so they never stand between you and the people at their desks. The far side stays solid
+ * and frames the room. Decided per fragment against the room's middle, so it follows the
+ * camera round without any per-frame work on the CPU.
+ */
+function nearSideFadeMaterial(localMiddle) {
+  const material = new THREE.MeshLambertMaterial({ vertexColors: true, transparent: true })
+  material.onBeforeCompile = (shader) => {
+    shader.uniforms.uMid = { value: localMiddle }
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', `#include <common>
+        uniform vec3 uMid;
+        varying vec3 vFadeW;
+        varying vec3 vFadeMid;`)
+      .replace('#include <begin_vertex>', `#include <begin_vertex>
+        vFadeW = ( modelMatrix * vec4( transformed, 1.0 ) ).xyz;
+        vFadeMid = ( modelMatrix * vec4( uMid, 1.0 ) ).xyz;`)
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', `#include <common>
+        varying vec3 vFadeW;
+        varying vec3 vFadeMid;`)
+      .replace('#include <opaque_fragment>', `#include <opaque_fragment>
+        {
+          vec2 outward = vFadeW.xz - vFadeMid.xz;
+          vec2 toCam = cameraPosition.xz - vFadeMid.xz;
+          float facing = dot( outward, toCam ) / max( 1e-3, length( outward ) * length( toCam ) );
+          // Looking straight down nothing is in the way; the fade grows as the view tilts.
+          float tilt = clamp( length( toCam ) / max( 1.0, cameraPosition.y - vFadeMid.y ), 0.0, 1.0 );
+          gl_FragColor.a *= 1.0 - 0.72 * smoothstep( 0.15, 0.65, facing ) * tilt;
+        }`)
+  }
+  material.customProgramCacheKey = () => 'plot-near-fade'
+  return material
+}
+
 export function createLabel(text, accent, pixelRatio = 4, status = null) {
   // Maxa World draws a department plate: a dark pill holding the zone's accent dot, its name,
   // and — when `status` is given — a dot and a line of what its classmates are doing.

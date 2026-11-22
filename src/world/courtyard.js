@@ -1,6 +1,6 @@
 import * as THREE from 'three'
 import * as BufferGeometryUtils from 'three/addons/utils/BufferGeometryUtils.js'
-import { sakuraTree, stoneLantern } from './sakura-flora.js'
+import { stoneLantern } from './sakura-flora.js'
 
 /**
  * The courtyard at the heart of the ryokan: the middle cell, which no department may claim
@@ -104,20 +104,20 @@ export function buildCourtyard({ radius, season = 'spring' }) {
     g.translate(Math.cos(a) * mid, FLOOR_Y + 0.12, Math.sin(a) * mid)
     parts.push(g)
   }
-  // Cherry trees and lanterns at the corners.
-  const tree = sakuraTree(0, 909, season)
+  // Stone lanterns at the corners. Maxa World had three cherry trees here as well, but from
+  // the usual camera their canopies sat right over the pond and the AI core — the one view
+  // the courtyard exists for — so the trees stand outside the house instead.
   const lantern = stoneLantern()
-  for (let i = 0; i < 6; i++) {
+  for (let i = 1; i < 6; i += 2) {
     const a = (i / 6) * Math.PI * 2
     const r = radius * 0.72
-    const g = (i % 2 ? lantern : tree).clone()
-    const s = i % 2 ? 1.1 : 0.72
+    const g = lantern.clone()
+    const s = 1.1
     g.scale(s, s, s)
     g.rotateY(a)
     g.translate(Math.cos(a) * r, FLOOR_Y, Math.sin(a) * r)
     parts.push(strip(g))
   }
-  tree.dispose()
   lantern.dispose()
   const scenery = new THREE.Mesh(merge(parts), new THREE.MeshLambertMaterial({ vertexColors: true }))
   scenery.receiveShadow = true
