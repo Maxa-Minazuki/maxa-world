@@ -1,6 +1,11 @@
 import * as THREE from 'three'
 
 const ISO_POLAR = THREE.MathUtils.degToRad(56)
+/** The stroll: walking pace in m/s, eye height over the street, tilt and how far behind. */
+const STROLL_SPEED = 1.7
+const STROLL_EYE = 1.3
+const STROLL_POLAR = THREE.MathUtils.degToRad(79)
+const STROLL_DISTANCE = 6.5
 const MIN_POLAR = THREE.MathUtils.degToRad(6)
 const MAX_POLAR = THREE.MathUtils.degToRad(84)
 const MIN_DIST = 4
@@ -344,6 +349,7 @@ export class CameraRig {
 
   resetView() {
     this.orbiting = false
+    this.strolling = false
     this.desiredTarget.set(0, 0, 0)
     this.desiredDistance = 62
     this.desiredPolar = ISO_POLAR
@@ -367,6 +373,21 @@ export class CameraRig {
 
   toggleOrbit() {
     return this.setOrbit(!this.orbiting)
+  }
+
+  /**
+   * Maxa World's stroll: the camera comes down to a few metres above the street ring of
+   * radius `radius` and walks it at an easy pace, looking ahead along the road — the town
+   * going by under the cherry trees. Any drag hands the camera straight back.
+   */
+  setStroll(radius) {
+    this.strolling = radius > 0
+    if (this.strolling) {
+      this.orbiting = false
+      this.strollR = radius
+      this.strollA = Math.atan2(this.target.z, this.target.x) || 0
+    }
+    return this.strolling
   }
 
   /** A small camera kick, for a rocket landing or a launch. */
@@ -410,9 +431,25 @@ export class CameraRig {
       this.orbitBlend = 0
     }
 
+    if (this.strolling) {
+      if (this.interacting) this.strolling = false
+      else {
+        this.strollA += (dt * STROLL_SPEED) / this.strollR
+        const a = this.strollA
+        this.desiredTarget.set(Math.cos(a) * this.strollR, STROLL_EYE, Math.sin(a) * this.strollR)
+        // Behind the walker and looking down the road: the camera sits back along the way
+        // it came. Unwrapped against the current heading so it never spins the long way.
+        const ahead = Math.atan2(Math.sin(a), -Math.cos(a))
+        const delta = Math.atan2(Math.sin(ahead - this.azimuth), Math.cos(ahead - this.azimuth))
+        this.desiredAzimuth = this.azimuth + delta
+        this.desiredPolar = STROLL_POLAR
+        this.desiredDistance = STROLL_DISTANCE
+      }
+    }
+
     // Rest back to isometric: after a beat of no input the heading walks to the nearest
     // clean 45° and the tilt returns to the iso angle. Position and zoom are left alone.
-    if (!this.following && !this.orbiting && this.settings.get('autoFrame') && this.idleFor > 2.2 && !this.interacting) {
+    if (!this.following && !this.orbiting && !this.strolling && this.settings.get('autoFrame') && this.idleFor > 2.2 && !this.interacting) {
       const ease = Math.min(1.4, (this.idleFor - 2.2) * 0.7)
       this.desiredAzimuth = damp(this.desiredAzimuth, this._nearestIso(), ease, dt)
       this.desiredPolar = damp(this.desiredPolar, ISO_POLAR, ease, dt)

@@ -110,6 +110,19 @@ const actions = {
   },
 
   /** Google Earth's auto-rotate: a slow sweep around whatever is centred. */
+  /** Maxa World: walk the street round the office at eye level. */
+  toggleStroll: () => {
+    const street = colony.town?.street
+    if (!street) {
+      hud.hint('No street to walk on this world')
+      return false
+    }
+    const on = rig.setStroll(rig.strolling ? 0 : street)
+    hud.hint(on ? 'Stroll — walking the street round the office. Drag or press W to stop' : 'Stroll off')
+    if (!on) rig.resetView()
+    return on
+  },
+
   toggleOrbit: () => {
     const on = rig.toggleOrbit()
     hud.hint(on ? 'Orbit mode on — drag or press O to stop' : 'Orbit mode off')
@@ -1093,6 +1106,10 @@ window.addEventListener('keydown', (e) => {
     case 'o':
     case 'O':
       hud.setOrbit(actions.toggleOrbit())
+      break
+    case 'w':
+    case 'W':
+      hud.setStroll(actions.toggleStroll())
       break
     case 'm':
     case 'M':

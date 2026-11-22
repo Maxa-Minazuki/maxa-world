@@ -163,5 +163,5 @@ export function buildTown(planet, extent, avoid = []) {
   const houses = createTownMesh(items)
   if (houses) group.add(houses)
 
-  return { group, clear, outer: houseR + 5 }
+  return { group, clear, outer: houseR + 5, street: mid, streetHalf: ROAD_WIDTH / 2 + 0.5 }
 }

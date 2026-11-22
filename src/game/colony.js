@@ -456,7 +456,9 @@ export class Colony {
       heightAt: (x, z) => terrainHeight(x, z, this.planet),
       blocked: (x, z) => !this.onIsland(x, z) ||
         this.plotOrder.some((plot) => plot.containsWorld(x, z, -0.4)) ||
-        (apron && (x - apron.x) ** 2 + (z - apron.z) ** 2 < apron.r * apron.r),
+        (apron && (x - apron.x) ** 2 + (z - apron.z) ** 2 < apron.r * apron.r) ||
+        // No grass through the town's asphalt.
+        (this.town && Math.abs(Math.hypot(x, z) - this.town.street) < this.town.streetHalf),
       density: this.settings.get('scatterDensity'),
       quality: detail === 'high' ? 'high' : detail === 'low' ? 'low' : 'medium',
     })
