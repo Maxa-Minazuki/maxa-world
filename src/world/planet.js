@@ -493,7 +493,8 @@ export const PLANETS = {
     rock: 0xb4b4bc,
     horizon: 0xe4eefa,
     sky: { top: 0x2f6fd8, bottom: 0xd8e8fa },
-    fog: { color: 0xe2e6f2, near: 110, far: 260 },
+    fog: { color: 0xe2e6f2, near: 170, far: 400 },
+    groundSize: 660,
     // The painted sky: see the dome shader in sky.js. Azimuth is measured like atan(x, z).
     anime: {
       peak: { azimuth: -2.356, halfWidth: 0.38, height: 0.19, snowLine: 0.66, color: 0x6f80c8, shade: 0x4c5aa0, snow: 0xe8eeff },
@@ -554,7 +555,7 @@ export const PLANETS = {
     ground: { low: 0x3f8f3c, high: 0x8fcf58, tint: 0xb8e07a },
     horizon: 0xdcecfa,
     sky: { top: 0x1f63d8, bottom: 0xcfe6fb },
-    fog: { color: 0xdfe8ef, near: 120, far: 270 },
+    fog: { color: 0xdfe8ef, near: 170, far: 400 },
     sun: { color: 0xfff4dc, intensity: 2.7, night: 0.14 },
     scatter: 'natsu',
     grass: { root: 0x3a7a30, tip: 0xa8dc68, sway: 0.5 },
@@ -581,7 +582,7 @@ export const PLANETS = {
     ground: { low: 0x6a7a34, high: 0xb4a848, tint: 0xd8b85a },
     horizon: 0xf6dcb8,
     sky: { top: 0x3a74c8, bottom: 0xf6e0c4 },
-    fog: { color: 0xe8d4bc, near: 100, far: 250 },
+    fog: { color: 0xe8d4bc, near: 160, far: 390 },
     sun: { color: 0xffdcb0, intensity: 2.3, night: 0.12 },
     scatter: 'aki',
     grass: { root: 0x6a6224, tip: 0xd8b84a, sway: 0.6 },
@@ -611,7 +612,7 @@ export const PLANETS = {
     rock: 0x9aa0aa,
     horizon: 0xe6ecf4,
     sky: { top: 0x5a7fc0, bottom: 0xe8eef6 },
-    fog: { color: 0xe4e9f1, near: 80, far: 220 },
+    fog: { color: 0xe4e9f1, near: 140, far: 360 },
     sun: { color: 0xf4f6ff, intensity: 2.1, night: 0.12 },
     ambient: { sky: 0xd4dcf0, ground: 0x9aa6b8, intensity: 1.1 },
     scatter: 'fuyu',
@@ -667,8 +668,11 @@ export const SKY_MAX_CELLS = 96
  * mottling for free rather than costing a texture fetch.
  */
 export function createTerrain(planet, detail, seed = 1337) {
-  const segments = DETAIL_SEGMENTS[detail] || DETAIL_SEGMENTS.medium
-  const geo = new THREE.PlaneGeometry(GROUND_SIZE, GROUND_SIZE, segments, segments)
+  // A world can ask for more ground than the default — Maxa World's town reaches further out
+  // than a colony does, and houses standing at the edge of the land read as floating.
+  const size = planet.groundSize ?? GROUND_SIZE
+  const segments = Math.min(256, Math.round((DETAIL_SEGMENTS[detail] || DETAIL_SEGMENTS.medium) * Math.sqrt(size / GROUND_SIZE)))
+  const geo = new THREE.PlaneGeometry(size, size, segments, segments)
   geo.rotateX(-Math.PI / 2)
 
   const field = fieldFor(planet, seed)

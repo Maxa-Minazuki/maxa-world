@@ -22,6 +22,14 @@ export const SHIP_CELL = { q: -2, r: 1 }
 export const ORIGIN = { q: 0, r: 0 }
 
 /**
+ * Maxa World keeps the middle cell for the courtyard and its AI core, so departments gather
+ * round it as wings of one house. Like the ship's cell it can be walked across but never
+ * claimed — every rule below treats the two the same.
+ */
+export const COURT_CELL = ORIGIN
+const COURT = `${COURT_CELL.q},${COURT_CELL.r}`
+
+/**
  * How many rings out the allocator's cell pool reaches. A cell past this is one the
  * allocator does not know exists: a zone dropped there would pass every visible check, then
  * lose its ground on the next roster pass when `allocateCells` cannot find its root in the
@@ -56,7 +64,7 @@ export function isConnected(out) {
   for (const [, list] of out) for (const c of list) cells.set(cellKey(c.q, c.r), c)
   if (cells.size < 2) return true
   const ship = cellKey(SHIP_CELL.q, SHIP_CELL.r)
-  const passable = new Set([...cells.keys(), ship])
+  const passable = new Set([...cells.keys(), ship, COURT])
   const [start] = cells.keys()
   const seen = new Set([start])
   const queue = [cells.get(start)]
@@ -73,6 +81,7 @@ export function isConnected(out) {
   // The ship is a stepping stone, not a member: it does not have to be reached for the colony
   // to be whole, and it does not count toward what has to be.
   seen.delete(ship)
+  seen.delete(COURT)
   return seen.size === cells.size
 }
 
@@ -104,7 +113,7 @@ export function fits(layout, name, dq, dr) {
   const ship = cellKey(SHIP_CELL.q, SHIP_CELL.r)
   for (const c of moved) {
     const k = cellKey(c.q, c.r)
-    if (k === ship || occupied.has(k)) return false
+    if (k === ship || k === COURT || occupied.has(k)) return false
     if (hexDistance(c, ORIGIN) >= POOL_RINGS) return false
   }
   return true
@@ -153,7 +162,7 @@ export function componentsOf(layout) {
         const k = cellKey(n.q, n.r)
         if (seen.has(k)) continue
         const who = owner.get(k)
-        if (!who && k !== ship) continue
+        if (!who && k !== ship && k !== COURT) continue
         seen.add(k)
         if (who && !placed.has(who)) {
           placed.add(who)
@@ -175,6 +184,7 @@ function touchesOthers(layout, name) {
     for (const c of list) others.add(cellKey(c.q, c.r))
   }
   others.add(cellKey(SHIP_CELL.q, SHIP_CELL.r))
+  others.add(COURT)
   for (const c of layout.get(name)) {
     for (const [dq, dr] of HEX_DIRS) if (others.has(cellKey(c.q + dq, c.r + dr))) return true
   }
@@ -262,7 +272,7 @@ export function planMove(layout, name, dq, dr) {
         const q = c.q + o.dq
         const r = c.r + o.dr
         const k = cellKey(q, r)
-        if (k === ship || placed.has(k)) return false
+        if (k === ship || k === COURT || placed.has(k)) return false
         if (hexDistance({ q, r }, ORIGIN) >= POOL_RINGS) return false
         if (touches) continue
         for (const [nq, nr] of HEX_DIRS) {

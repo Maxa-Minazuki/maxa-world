@@ -11,6 +11,7 @@ import { createHexIsland } from '../world/hexisland.js'
 import { bendPoint } from '../core/curve.js'
 import { Sky } from '../world/sky.js'
 import { buildTown } from '../world/town.js'
+import { buildCourtyard } from '../world/courtyard.js'
 import {
   Plot,
   allocateCells,
@@ -428,7 +429,14 @@ export class Colony {
       disposeTree(this.town.group)
       this.town = null
     }
-    if (!this.planet.anime) return
+    if (!this.planet.anime) {
+      if (this.courtyard) {
+        this.worldGroup.remove(this.courtyard.group)
+        this.courtyard.dispose()
+        this.courtyard = null
+      }
+      return
+    }
     let extent = Math.hypot(ship.x, ship.z) + 6
     for (const plot of this.plotOrder) {
       for (const local of plot.localCenters) {
@@ -438,6 +446,16 @@ export class Colony {
     this.town = buildTown(this.planet, extent, [{ x: ship.x, z: ship.z, r: 8 }])
     this.worldGroup.add(this.town.group)
     for (const c of this.town.clear) clear.push(c)
+
+    // The courtyard and its AI core, in the middle cell no department may claim.
+    if (this.courtyard) {
+      this.worldGroup.remove(this.courtyard.group)
+      this.courtyard.dispose()
+    }
+    const season = { natsu: 'summer', aki: 'momiji', fuyu: 'winter' }[this.planet.id] || 'spring'
+    this.courtyard = buildCourtyard({ radius: PLOT_CELL * 0.992, season })
+    this.worldGroup.add(this.courtyard.group)
+    clear.push({ x: 0, z: 0, r: PLOT_CELL * 1.05 })
   }
 
   /**
@@ -457,8 +475,9 @@ export class Colony {
       blocked: (x, z) => !this.onIsland(x, z) ||
         this.plotOrder.some((plot) => plot.containsWorld(x, z, -0.4)) ||
         (apron && (x - apron.x) ** 2 + (z - apron.z) ** 2 < apron.r * apron.r) ||
-        // No grass through the town's asphalt, its river or its shrine hill.
-        (this.town && this.town.blocks(x, z)),
+        // No grass through the town's asphalt, its river or its shrine hill, nor the courtyard.
+        (this.town && this.town.blocks(x, z)) ||
+        (this.courtyard && Math.hypot(x, z) < PLOT_CELL * 0.95),
       // Maxa World's town covers the outer meadow, so the grass inside it can be sparser.
       density: this.settings.get('scatterDensity') * (this.planet.anime ? 0.7 : 1),
       quality: detail === 'high' ? 'high' : detail === 'low' ? 'low' : 'medium',
@@ -842,6 +861,11 @@ export class Colony {
       // keep radius is where the crew is actually held to — see `Navigation.repel`.
       obstacles.push({ x: p.x, z: p.z, r, keep: footprint * 0.92 + AGENT_RADIUS })
     }
+    // Nobody wades into the courtyard's koi pond.
+    if (this.courtyard) {
+      const o = this.courtyard.obstacle
+      obstacles.push({ x: o.x, z: o.z, r: o.r + TRAVEL_RADIUS, keep: o.r + AGENT_RADIUS })
+    }
     // Ground clutter counts too. A crate is only knee-high, but an astronaut walking
     // straight through one is exactly as wrong as one walking through a habitat.
     for (const plot of this.plotOrder) {
@@ -1151,6 +1175,7 @@ export class Colony {
     buildingUniforms.uTime.value = elapsed
     this.ship.update(dt, elapsed, night)
     this.town?.update(dt, elapsed, night)
+    this.courtyard?.update(dt, elapsed, this.stats?.agents ? (this.stats.working || 0) / this.stats.agents : 0.3)
 
     this._growBuildings(dt)
     this.astronauts.update(dt, elapsed)
