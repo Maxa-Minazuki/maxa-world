@@ -425,14 +425,21 @@ export class Engine {
 
     const fps = this.perf.fps
     if (fps <= 0) return
+    // The first seconds are loading — shaders compiling, models streaming in — and say
+    // nothing about how the town will run once it is up.
+    if (now - (this._governFrom ??= now) < 8000) return
     const ceiling = this._targetScale()
     const current = this.viewport?.scale ?? ceiling
     // The floor is relative to the display, and never above the user's own ceiling.
-    const floor = Math.min(ceiling, 0.35 * (window.devicePixelRatio || 1))
+    // Maxa World: 0.7, not 0.35. This is a scene you look at, not a game you play — a
+    // soft 30 fps reads far better than a sharp-edged blur at 35% resolution.
+    const floor = Math.min(ceiling, 0.7 * (window.devicePixelRatio || 1))
 
     // Sustained evidence, not one sample: 3 slow seconds to drop, 8 fast ones to climb.
-    this._slow = fps < 45 ? (this._slow || 0) + 1 : 0
-    this._fast = fps > 58 ? (this._fast || 0) + 1 : 0
+    // Maxa World: only a real stutter (under ~26 fps) costs resolution; an integrated GPU
+    // holding 30 is fine for a town that mostly drifts.
+    this._slow = fps < 26 ? (this._slow || 0) + 1 : 0
+    this._fast = fps > 50 ? (this._fast || 0) + 1 : 0
     const dpr = window.devicePixelRatio || 1
 
     let next = current
