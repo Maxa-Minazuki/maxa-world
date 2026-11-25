@@ -423,6 +423,7 @@ export class Astronauts {
   _faceMaterial() {
     const mat = new THREE.MeshLambertMaterial({ map: this.faceTexture })
     mat.onBeforeCompile = (shader) => {
+      withCurve(shader)
       shader.uniforms.uFrameScale = { value: this.faceSheet.frameScale }
       shader.vertexShader = shader.vertexShader
         .replace('#include <common>', `#include <common>

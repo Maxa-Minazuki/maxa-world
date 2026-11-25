@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import { withCurve } from '../core/curve.js'
 import * as BufferGeometryUtils from 'three/addons/utils/BufferGeometryUtils.js'
 import { stoneLantern } from './sakura-flora.js'
 
@@ -254,6 +255,7 @@ export function buildCourtyard({ radius, season = 'spring' }) {
   const veinUniforms = { uPulse: { value: 0 }, uGlow: { value: 0.3 } }
   const veinMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(0.45, 1.3, 2.1), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false })
   veinMat.onBeforeCompile = (shader) => {
+    withCurve(shader)
     Object.assign(shader.uniforms, veinUniforms)
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', '#include <common>\nvarying float vR;')

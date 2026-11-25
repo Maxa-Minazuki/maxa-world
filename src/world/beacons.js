@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import { withCurve } from '../core/curve.js'
 
 /**
  * Maxa World: a column of light over every department where somebody needs you — amber when
@@ -112,6 +113,7 @@ function fadeMaterial(kind) {
     toneMapped: false,
   })
   material.onBeforeCompile = (shader) => {
+    withCurve(shader)
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', '#include <common>\nvarying float vFade;')
       .replace(

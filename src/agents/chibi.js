@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import { withCurve } from '../core/curve.js'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { FACE } from './faces.js'
 
@@ -335,6 +336,7 @@ export function chibiMaterial(extra = {}) {
   void metalness
   const mat = new THREE.MeshLambertMaterial({ vertexColors: true, ...rest })
   mat.onBeforeCompile = (shader) => {
+    withCurve(shader)
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', `#include <common>
         attribute float aTint;`)

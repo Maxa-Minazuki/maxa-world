@@ -916,6 +916,7 @@ export function createTownMesh(items, accent = 0xd8503a) {
   const material = new THREE.MeshLambertMaterial({ map: atlasTexture(), side: THREE.FrontSide })
   material.onBeforeCompile = (shader) => {
     shader.uniforms.uNight = buildingUniforms.uNight
+    withCurve(shader)
     shader.uniforms.uHazeR = { value: hazeRange }
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', `#include <common>

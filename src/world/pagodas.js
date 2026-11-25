@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import { withCurve } from '../core/curve.js'
 import * as BufferGeometryUtils from 'three/addons/utils/BufferGeometryUtils.js'
 import { buildingUniforms } from './buildings.js'
 
@@ -134,6 +135,7 @@ function pagodaMaterial(mid, shared) {
   const uniforms = { uMidW: { value: mid }, uLit: { value: 0 }, uNight: buildingUniforms.uNight, uSolid: shared.uSolid }
   material.userData.uniforms = uniforms
   material.onBeforeCompile = (shader) => {
+    withCurve(shader)
     Object.assign(shader.uniforms, uniforms)
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', `#include <common>

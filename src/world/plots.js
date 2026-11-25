@@ -786,6 +786,7 @@ export class Plot {
 function nearSideFadeMaterial(localMiddle) {
   const material = new THREE.MeshLambertMaterial({ vertexColors: true, transparent: true })
   material.onBeforeCompile = (shader) => {
+    withCurve(shader)
     shader.uniforms.uMid = { value: localMiddle }
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', `#include <common>
