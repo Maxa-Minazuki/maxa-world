@@ -16,6 +16,7 @@ import { Ambience } from './audio/ambience.js'
 import { shorelinePoints } from './world/planet.js'
 import { shipPosition } from './world/plots.js'
 import { demoThreads, isDemo } from './game/demo.js'
+import { ClientVisits } from './world/client-visits.js'
 import {
   fetchThreads,
   fetchState,
@@ -68,6 +69,8 @@ const engine = new Engine(settings).mount(app)
 engine.setPlanetGrade(PLANETS[settings.get('planet')]?.grade)
 const rig = new CameraRig(engine.camera, engine.canvas, settings)
 const colony = new Colony(engine.scene, settings, engine.camera, engine.renderer)
+// Demo only: guests come to SELUNEA and talk to its classmates — scenery for the made-up class.
+const clientVisits = DEMO ? new ClientVisits(engine.scene) : null
 
 let state = { archived: [], archivedAt: {}, opened: [], plots: {}, seen: {}, hiddenProjects: [], viewedAt: {}, names: {} }
 let threads = []
@@ -1518,6 +1521,7 @@ engine.add({
     // colony projects anything to the screen.
     setCurveView(rig.target, rig.azimuth, settings.get('worldCurve') * CURVE_FULL)
     colony.update(dt, elapsed, rig.target)
+    clientVisits?.update(dt, elapsed, colony, engine.camera)
     // Whatever the camera is orbiting is what should be in focus.
     engine.setFocusDistance(rig.distance)
 
@@ -1587,7 +1591,7 @@ engine.start()
 boot()
 
 // Handy for poking at the running colony from the console.
-window.maxaWorld = window.botCrossing = { engine, rig, colony, settings, hud, ambience, poll, get threads() { return threads } }
+window.maxaWorld = window.botCrossing = { engine, rig, colony, clientVisits, settings, hud, ambience, poll, get threads() { return threads } }
 
 /** `execCommand('copy')` over a throwaway textarea — the copy that predates permissions. */
 function copyFallback(text) {
