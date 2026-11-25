@@ -27,6 +27,18 @@ carry instances while something needs you; the near-side fade on the room walls 
 lines in their fragment shader; the town haze is a few lines in the town's; label overlap
 is one small loop over the departments on the CPU.
 
+## Pagodas and the heart (2026-11-25)
+
+Adding a pagoda beside every department and the bigger AI core ("the heart": halo, light
+thread, pond ripple, glowing walks) was measured **against the build just before it**, side by
+side in alternating rounds: **paired ratio 1.007** over 5 rounds — no measurable cost. The core's
+three rings are one merged mesh, each pagoda is one draw with no shadow pass, and the six walks'
+light is one additive mesh.
+
+Against upstream the same day the ratio read 0.92 — but the build *before* the change reads the
+same against upstream that day, so that is the laptop's clocks on the day, not the change. The
+direct before/after comparison is the one that isolates it.
+
 ## How it got there
 
 Earlier in the project the scene was at parity (34.0 vs 34.0). Adding the chibi crew, the

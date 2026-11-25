@@ -15,6 +15,36 @@ import { stoneLantern } from './sakura-flora.js'
 const FLOOR_Y = 0.45 // the departments' deck top, so the courtyard reads as part of the house
 const POND_IN = 1.7
 const POND_OUT = 3.3
+/** Maxa World: the heart floats over the rooftops, so it is the first thing you see. */
+const CORE_Y = FLOOR_Y + 5.6
+const CORE_R = 1.45
+/** The six walks from the pond to the six sides of the courtyard, one toward each neighbour. */
+const PATH_FROM = POND_OUT + 0.3
+const PATH_ANGLES = [0, 1, 2, 3, 4, 5].map((i) => Math.PI / 6 + (i * Math.PI) / 3)
+
+/** A soft round glow, white in the middle, for the halo sprite. */
+function haloTexture() {
+  const c = document.createElement('canvas')
+  c.width = c.height = 128
+  const g = c.getContext('2d')
+  const grad = g.createRadialGradient(64, 64, 0, 64, 64, 64)
+  grad.addColorStop(0, 'rgba(255,255,255,1)')
+  grad.addColorStop(0.25, 'rgba(200,240,255,0.55)')
+  grad.addColorStop(0.6, 'rgba(120,200,255,0.15)')
+  grad.addColorStop(1, 'rgba(120,200,255,0)')
+  g.fillStyle = grad
+  g.fillRect(0, 0, 128, 128)
+  const t = new THREE.CanvasTexture(c)
+  t.colorSpace = THREE.SRGBColorSpace
+  return t
+}
+
+/** A heartbeat, 0..1: a strong beat and a softer one just after it, then rest. */
+function heartbeat(phase) {
+  const lub = Math.exp(-(((phase - 0.06) / 0.045) ** 2))
+  const dub = 0.6 * Math.exp(-(((phase - 0.24) / 0.055) ** 2))
+  return lub + dub
+}
 
 function painted(geo, hex) {
   const g = geo.index ? geo.toNonIndexed() : geo
@@ -104,6 +134,25 @@ export function buildCourtyard({ radius, season = 'spring' }) {
     g.translate(Math.cos(a) * mid, FLOOR_Y + 0.12, Math.sin(a) * mid)
     parts.push(g)
   }
+  // Maxa World: six stone walks from the pond out to the six sides of the courtyard — the
+  // heart's paths to every department — each flanked by a pair of small lanterns.
+  const walkTo = radius * 0.86
+  const small = stoneLantern()
+  for (const a of PATH_ANGLES) {
+    const len = walkTo - PATH_FROM
+    const walk = new THREE.BoxGeometry(len, 0.04, 1.0)
+    walk.rotateY(-a)
+    walk.translate(Math.cos(a) * (PATH_FROM + len / 2), FLOOR_Y + 0.02, Math.sin(a) * (PATH_FROM + len / 2))
+    parts.push(painted(walk, 0xcfc6b2))
+    for (const side of [-1, 1]) {
+      const g = small.clone()
+      g.scale(0.55, 0.55, 0.55)
+      const r = PATH_FROM + len * 0.72
+      g.translate(Math.cos(a) * r - Math.sin(a) * side * 0.85, FLOOR_Y, Math.sin(a) * r + Math.cos(a) * side * 0.85)
+      parts.push(strip(g))
+    }
+  }
+  small.dispose()
   // Stone lanterns at the corners. Maxa World had three cherry trees here as well, but from
   // the usual camera their canopies sat right over the pond and the AI core — the one view
   // the courtyard exists for — so the trees stand outside the house instead.
@@ -150,23 +199,80 @@ export function buildCourtyard({ radius, season = 'spring' }) {
   const koi = new THREE.Mesh(merge(koiParts), new THREE.MeshLambertMaterial({ vertexColors: true }))
   group.add(koi)
 
-  // ── the AI core ─────────────────────────────────────────────────────────────────────
+  // ── the AI core: the heart of the world ─────────────────────────────────────────────
   const core = new THREE.Group()
-  core.position.set(0, FLOOR_Y + 2.4, 0)
-  const glow = new THREE.MeshBasicMaterial({ color: new THREE.Color(0.25, 0.8, 1.6), toneMapped: true, transparent: true, opacity: 0.6, depthWrite: false })
-  const sphere = new THREE.Mesh(new THREE.IcosahedronGeometry(0.85, 3), glow)
+  core.position.set(0, CORE_Y, 0)
+  // An outer shell of light and a brighter nucleus inside it.
+  const glow = new THREE.MeshBasicMaterial({ color: new THREE.Color(0.25, 0.8, 1.6), toneMapped: true, transparent: true, opacity: 0.5, depthWrite: false })
+  const sphere = new THREE.Mesh(new THREE.IcosahedronGeometry(CORE_R, 4), glow)
   core.add(sphere)
+  const nucleusMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(0.8, 1.6, 2.4), toneMapped: true, transparent: true, opacity: 0.9, depthWrite: false })
+  const nucleus = new THREE.Mesh(new THREE.IcosahedronGeometry(CORE_R * 0.45, 3), nucleusMat)
+  core.add(nucleus)
   const ringMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(0.5, 1.6, 2.4), toneMapped: true, transparent: true, opacity: 0.75, side: THREE.DoubleSide })
-  const ringA = new THREE.Mesh(new THREE.TorusGeometry(1.35, 0.035, 6, 64), ringMat)
-  const ringB = new THREE.Mesh(new THREE.TorusGeometry(1.6, 0.025, 6, 64), ringMat)
-  ringA.rotation.x = Math.PI / 2.4
-  ringB.rotation.z = Math.PI / 3
-  core.add(ringA, ringB)
+  // Three rings at three tilts, merged into one mesh (one draw) that turns as a whole.
+  const ringGeo = BufferGeometryUtils.mergeGeometries([
+    new THREE.TorusGeometry(CORE_R * 1.6, 0.05, 6, 96).rotateX(Math.PI / 2.4),
+    new THREE.TorusGeometry(CORE_R * 1.95, 0.035, 6, 96).rotateZ(Math.PI / 3),
+    new THREE.TorusGeometry(CORE_R * 2.3, 0.025, 6, 96).rotateX(Math.PI / 2),
+  ], false)
+  const rings = new THREE.Mesh(ringGeo, ringMat)
+  core.add(rings)
+  // A halo round it, which the bloom turns into the glow you see from across town.
+  const haloMat = new THREE.SpriteMaterial({ map: haloTexture(), color: new THREE.Color(0.55, 0.85, 1.2), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false })
+  const halo = new THREE.Sprite(haloMat)
+  halo.scale.set(CORE_R * 4.2, CORE_R * 4.2, 1)
+  halo.renderOrder = 5
+  core.add(halo)
   const label = new THREE.Sprite(new THREE.SpriteMaterial({ map: letters(), transparent: true, depthTest: false, toneMapped: false }))
-  label.scale.set(1.3, 1.3, 1)
+  label.scale.set(CORE_R * 1.7, CORE_R * 1.7, 1)
   label.renderOrder = 6
   core.add(label)
   group.add(core)
+
+  // A thread of light from the island up to the heart, which it hangs from.
+  const threadMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(0.4, 1.2, 2.0), transparent: true, opacity: 0.45, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false })
+  const threadLen = CORE_Y - CORE_R - (FLOOR_Y + 0.8)
+  const thread = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.12, threadLen, 10, 1, true).translate(0, FLOOR_Y + 0.8 + threadLen / 2, 0), threadMat)
+  group.add(thread)
+
+  // A ripple of light across the pond on every beat.
+  const rippleMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(0.5, 1.4, 2.2), transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false })
+  const ripple = new THREE.Mesh(new THREE.RingGeometry(0.92, 1, 72).rotateX(-Math.PI / 2), rippleMat)
+  ripple.position.y = FLOOR_Y + 0.05
+  group.add(ripple)
+
+  // Veins of light down the middle of the six walks; each beat sends a pulse out along them.
+  const veinParts = []
+  for (const a of PATH_ANGLES) {
+    const len = radius * 0.86 - PATH_FROM
+    const v = new THREE.PlaneGeometry(len, 0.12).rotateX(-Math.PI / 2)
+    v.rotateY(-a)
+    v.translate(Math.cos(a) * (PATH_FROM + len / 2), FLOOR_Y + 0.05, Math.sin(a) * (PATH_FROM + len / 2))
+    veinParts.push(v)
+  }
+  const veinUniforms = { uPulse: { value: 0 }, uGlow: { value: 0.3 } }
+  const veinMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(0.45, 1.3, 2.1), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false })
+  veinMat.onBeforeCompile = (shader) => {
+    Object.assign(shader.uniforms, veinUniforms)
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying float vR;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvR = length( position.xz );')
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', '#include <common>\nuniform float uPulse;\nuniform float uGlow;\nvarying float vR;')
+      .replace(
+        '#include <opaque_fragment>',
+        `#include <opaque_fragment>
+        float d = ( vR - uPulse ) / 0.7;
+        gl_FragColor.rgb *= uGlow + 1.6 * exp( -d * d );`
+      )
+  }
+  veinMat.customProgramCacheKey = () => 'maxa-veins'
+  const veins = new THREE.Mesh(BufferGeometryUtils.mergeGeometries(veinParts, false), veinMat)
+  veinParts.forEach((g) => g.dispose())
+  group.add(veins)
+  const veinFrom = PATH_FROM
+  const veinTo = radius * 0.86
 
   return {
     group,
@@ -174,14 +280,29 @@ export function buildCourtyard({ radius, season = 'spring' }) {
     obstacle: { x: 0, z: 0, r: POND_OUT + 0.3 },
     update(dt, elapsed, busy = 0.3) {
       koi.rotation.y = -elapsed * 0.18
-      // Faster and brighter breathing the more of the house is at work.
-      const rate = 1.2 + busy * 2.2
-      const k = 0.75 + 0.25 * Math.sin(elapsed * rate) + busy * 0.35
+      // A heartbeat, quicker the more of the house is at work: from ~50 a minute when it is
+      // quiet to ~90 when everybody is busy.
+      const period = 1.2 - busy * 0.55
+      this._phase = ((this._phase ?? 0) + dt / period) % 1
+      const beat = heartbeat(this._phase)
+      const k = 0.8 + busy * 0.35 + beat * 0.45
       glow.color.setRGB(0.22 * k, 0.75 * k, 1.55 * k)
-      sphere.scale.setScalar(1 + Math.sin(elapsed * rate) * 0.04)
-      core.position.y = FLOOR_Y + 2.4 + Math.sin(elapsed * 0.9) * 0.12
-      ringA.rotation.z = elapsed * 0.6
-      ringB.rotation.x = elapsed * -0.45
+      nucleusMat.color.setRGB(0.7 * k, 1.4 * k, 2.2 * k)
+      sphere.scale.setScalar(1 + beat * 0.07)
+      nucleus.scale.setScalar(1 + beat * 0.16)
+      const hs = CORE_R * (4.2 + beat * 0.9)
+      halo.scale.set(hs, hs, 1)
+      haloMat.opacity = 0.55 + busy * 0.25 + beat * 0.2
+      threadMat.opacity = 0.3 + beat * 0.35
+      core.position.y = CORE_Y + Math.sin(elapsed * 0.9) * 0.15
+      rings.rotation.set(Math.sin(elapsed * 0.3) * 0.35, elapsed * 0.5, Math.cos(elapsed * 0.23) * 0.25)
+      // The ripple leaves the island on the beat and fades out at the rim.
+      const r = POND_IN + (POND_OUT - POND_IN) * this._phase
+      ripple.scale.set(r, 1, r)
+      rippleMat.opacity = (1 - this._phase) * 0.55
+      // And the pulse runs out along the six walks toward the departments.
+      veinUniforms.uPulse.value = veinFrom - 0.8 + (veinTo - veinFrom + 1.6) * Math.min(1, this._phase * 1.6)
+      veinUniforms.uGlow.value = 0.25 + busy * 0.35
     },
     dispose() {
       group.traverse((o) => {

@@ -13,6 +13,7 @@ import { Sky } from '../world/sky.js'
 import { buildTown } from '../world/town.js'
 import { buildCourtyard } from '../world/courtyard.js'
 import { Beacons } from '../world/beacons.js'
+import { Pagodas, pagodaSpot, PAGODA_RADIUS } from '../world/pagodas.js'
 import {
   Plot,
   allocateCells,
@@ -188,6 +189,7 @@ export class Colony {
     // missing. A badge is a single quad; the spare instances cost almost nothing.
     this.indicators = new Indicators(scene, settings, MAX_AGENT_CAP)
     this.beacons = new Beacons(scene)
+    this.pagodas = new Pagodas(scene)
     this.particles = new Particles(scene, settings)
     this.scaffolds = new Scaffolds(scene, 320)
     // Birds, butterflies, fish and the cargo drones: the life that carries no information.
@@ -436,6 +438,7 @@ export class Colony {
       this.town = null
     }
     if (!this.planet.anime) {
+      for (const plot of this.plotOrder) plot.pagodaSpot = null
       if (this.courtyard) {
         this.worldGroup.remove(this.courtyard.group)
         this.courtyard.dispose()
@@ -450,9 +453,16 @@ export class Colony {
         extent = Math.max(extent, Math.hypot(plot.center.x + local.x, plot.center.z + local.z) + 7)
       }
     }
+    // Maxa World: each department's pagoda on the meadow outside it, and the town pushed out
+    // far enough to leave it standing on grass rather than in somebody's house.
+    for (const plot of this.plotOrder) {
+      plot.pagodaSpot = pagodaSpot(plot, this.plotOrder, ship)
+      if (plot.pagodaSpot) extent = Math.max(extent, Math.hypot(plot.pagodaSpot.x, plot.pagodaSpot.z) + PAGODA_RADIUS + 3)
+    }
     this.town = buildTown(this.planet, extent, [{ x: ship.x, z: ship.z, r: 8 }])
     this.worldGroup.add(this.town.group)
     for (const c of this.town.clear) clear.push(c)
+    for (const plot of this.plotOrder) if (plot.pagodaSpot) clear.push({ x: plot.pagodaSpot.x, z: plot.pagodaSpot.z, r: PAGODA_RADIUS + 1.2 })
 
     // The courtyard and its AI core, in the middle cell no department may claim.
     if (this.courtyard) {
@@ -634,6 +644,7 @@ export class Colony {
       }
 
       const counts = { working: 0, waiting: 0, blocked: 0 }
+      plot.total = list.length
       list.forEach((thread) => {
         const i = slotOf.get(thread.id)
         const status = statusFor(thread, now)
@@ -670,6 +681,7 @@ export class Colony {
     this.threads = new Map(live.map((t) => [t.id, t]))
     this.urgentPlots = urgent
     this._syncBeacons()
+    this.pagodas.sync(this.plotOrder, (x, z) => terrainHeight(x, z, this.planet))
     this.activePlots = active
     this._rebuildNavigation()
     for (const member of roster) {
@@ -870,6 +882,7 @@ export class Colony {
       // keep radius is where the crew is actually held to — see `Navigation.repel`.
       obstacles.push({ x: p.x, z: p.z, r, keep: footprint * 0.92 + AGENT_RADIUS })
     }
+    for (const o of this.pagodas.obstacles()) obstacles.push({ x: o.x, z: o.z, r: o.r + TRAVEL_RADIUS, keep: o.r + AGENT_RADIUS })
     // Nobody wades into the courtyard's koi pond.
     if (this.courtyard) {
       const o = this.courtyard.obstacle
@@ -1058,6 +1071,7 @@ export class Colony {
     plot.group.position.y = dy
     if (plot.label) plot.label.position.y = LABEL_Y + dy
     if (plot.nameLabel) plot.nameLabel.position.y = LABEL_Y + dy
+    this.pagodas.lift(name, dy, (x, z) => terrainHeight(x, z, this.planet))
     const faded = dy > 0
     plot.group.traverse((o) => {
       if (!o.isMesh) return
@@ -1276,6 +1290,7 @@ export class Colony {
     }))
     this._updatePlots(night, elapsed)
     this.beacons.update(elapsed, night)
+    this.pagodas.update(dt, this.zoom.far)
     this._updateScaffolds()
     this._updateLabels(dt)
     this.reflections.update(dt, focus || this.sky.focus, this.camera)
@@ -1520,6 +1535,7 @@ export class Colony {
     this.astronauts.dispose()
     this.indicators.dispose()
     this.beacons.dispose()
+    this.pagodas.dispose()
     this.particles.dispose()
     this.scaffolds.dispose()
     disposeTree(this.worldGroup)
