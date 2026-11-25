@@ -904,6 +904,33 @@ export class Hud {
    * under the sidebar, and never leaves the window — so it stays reachable at any zoom
    * without ever covering the thing it is describing.
    */
+  /**
+   * Maxa World (demo): the conversation the selected classmate is having with a client.
+   * Repaints only when something in it changed, and re-measures the card when it does.
+   */
+  setChat(chat) {
+    const el = this.$('.thread-pop .chat')
+    const signature = chat ? `${chat.client}|${chat.state}|${chat.typing}|${chat.messages.length}` : ''
+    if (this._last.chat === signature) return
+    this._last.chat = signature
+    el.hidden = !chat
+    if (chat) {
+      const STATE = { coming: 'идёт к вам', talking: 'на связи', waiting: 'ждёт ответа', done: 'заказ оформлен ✓', left: 'ушёл' }
+      el.innerHTML =
+        `<div class="chat-head"><b>💬 ${escapeHtml(chat.client)}</b><span>${escapeHtml(chat.order)} · ${STATE[chat.state] || ''}</span></div>` +
+        '<div class="chat-log">' +
+        (chat.messages.length || chat.typing
+          ? chat.messages.map((m) => `<div class="msg ${m.from}">${escapeHtml(m.text)}</div>`).join('') +
+            (chat.typing ? `<div class="msg ${chat.typing} typing"><i></i><i></i><i></i></div>` : '')
+          : '<div class="chat-empty">Клиент идёт к вам через двор…</div>') +
+        '</div>'
+      const log = el.querySelector('.chat-log')
+      log.scrollTop = log.scrollHeight
+    }
+    const card = this.$('.thread-pop')
+    if (card.classList.contains('on')) this._cardSize = { w: card.offsetWidth, h: card.offsetHeight }
+  }
+
   placeCard(screen) {
     const el = this.$('.thread-pop')
     if (!screen || !this.selected) {
@@ -1419,6 +1446,7 @@ const TEMPLATE = `
     <button class="btn icon ghost" id="btn-deselect" title="Deselect (Esc)">${ICON.close}</button>
   </div>
   <div class="progress"><i></i></div>
+  <div class="chat" hidden></div>
   <div class="pair">
     <button class="btn primary" id="btn-open" title="Open this thread in the harness it came from (Enter)">${ICON.open} Open</button>
     <button class="btn" id="btn-viewed" title="Stop this thread asking for you until it moves on again (V)">${ICON.eye} Viewed</button>

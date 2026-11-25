@@ -1948,3 +1948,108 @@ kbd {
     animation: none;
   }
 }
+
+/* ── Maxa World (demo): a client conversation on the agent's card ─────────────────── */
+
+.thread-pop .chat {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  border-top: 1px solid var(--line);
+  padding-top: 8px;
+}
+
+.thread-pop .chat[hidden] {
+  display: none;
+}
+
+.thread-pop .chat-head {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  font-size: 12px;
+}
+
+.thread-pop .chat-head span {
+  color: var(--muted);
+  font-size: 11px;
+}
+
+.thread-pop .chat-log {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  max-height: 210px;
+  overflow-y: auto;
+  padding-right: 2px;
+}
+
+.thread-pop .msg {
+  max-width: 84%;
+  padding: 6px 9px;
+  border-radius: 12px;
+  font-size: 12px;
+  line-height: 1.35;
+  animation: msg-in 220ms ease-out;
+}
+
+.thread-pop .msg.client {
+  align-self: flex-start;
+  background: rgba(255, 255, 255, 0.09);
+  border-bottom-left-radius: 4px;
+}
+
+.thread-pop .msg.host {
+  align-self: flex-end;
+  background: rgba(238, 127, 168, 0.28);
+  border-bottom-right-radius: 4px;
+}
+
+.thread-pop .msg.typing {
+  display: flex;
+  gap: 4px;
+  padding: 9px 11px;
+}
+
+.thread-pop .msg.typing i {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--muted);
+  animation: typing-dot 1s ease-in-out infinite;
+}
+
+.thread-pop .msg.typing i:nth-child(2) {
+  animation-delay: 0.15s;
+}
+
+.thread-pop .msg.typing i:nth-child(3) {
+  animation-delay: 0.3s;
+}
+
+.thread-pop .chat-empty {
+  color: var(--muted);
+  font-size: 12px;
+  font-style: italic;
+}
+
+@keyframes msg-in {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+}
+
+@keyframes typing-dot {
+  50% {
+    opacity: 0.3;
+    transform: translateY(-2px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .thread-pop .msg,
+  .thread-pop .msg.typing i {
+    animation: none;
+  }
+}

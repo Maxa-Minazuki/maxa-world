@@ -19,9 +19,10 @@ const MAX_GUESTS = 2
 const WALK_SPEED = 1.9
 /** How long a guest waits at the table for a host who stepped away before giving up. */
 const PATIENCE = 14
-/** Seconds of conversation at the table, and how long each line of it stays up. */
-const TALK_FOR = 16
-const LINE_EVERY = 2.3
+/** How long each line of the conversation takes, typing included. */
+const LINE_EVERY = 2.8
+/** The first part of each line is the "typing…" before the message lands. */
+const TYPING_FOR = 0.9
 const HAPPY_FOR = 2.6
 const BOW_FOR = 1.1
 /** Quiet time before the next guest comes in, in seconds. */
@@ -36,9 +37,67 @@ const LOOKS = [
   { outfit: 0xf3b7c8, sash: 0xffffff, skin: 0xf8d5bd, hair: 0x3a2a4a, hat: null },
 ]
 
-/** What each side says, in turn. Client first: they came with something to ask. */
-const CLIENT_LINES = ['ring', 'dots', 'heart', 'dots', 'ring', 'dots']
-const HOST_LINES = ['dots', 'letter', 'dots', 'letter', 'dots', 'letter']
+/**
+ * Who comes, and what they talk about. Lines alternate, client first; `icon` is the bubble
+ * over the speaker's head while that line is up. Made up for the demo, in the voice of a
+ * SELUNEA order: premium web invitations for weddings and tois in Kazakhstan.
+ */
+const SCRIPTS = [
+  {
+    client: 'Айгерим',
+    order: 'Свадебное приглашение',
+    lines: [
+      { text: 'Здравствуйте! Хочу приглашение на свадьбу 💍', icon: 'ring' },
+      { text: 'Здравствуйте, Айгерим! Поздравляем 🌸 Когда и где торжество?', icon: 'dots' },
+      { text: '14 июня, ресторан «Алтын Сарай», Алматы', icon: 'dots' },
+      { text: 'Сделаем на казахском и русском, с картой и обратным отсчётом. RSVP-форму добавить?', icon: 'letter' },
+      { text: 'Да! Чтобы гости сразу отвечали, придут или нет', icon: 'dots' },
+      { text: 'Готово — вот черновик 💌', icon: 'letter' },
+      { text: 'Очень красиво! Беру ❤', icon: 'heart' },
+    ],
+  },
+  {
+    client: 'Данияр',
+    order: 'Юбилей папы, 60 лет',
+    lines: [
+      { text: 'Сәлеметсіз бе! У папы юбилей, 60 лет', icon: 'dots' },
+      { text: 'Сәлеметсіз бе, Данияр! Какой стиль хотите — классика или современный?', icon: 'dots' },
+      { text: 'Классика, золото и национальный орнамент', icon: 'ring' },
+      { text: 'Добавим фото папы и видео-поздравление от семьи. Подойдёт?', icon: 'letter' },
+      { text: 'Отлично, и музыку домбры на фоне', icon: 'dots' },
+      { text: 'Сделали! Посмотрите 💌', icon: 'letter' },
+      { text: 'Рахмет, это лучше, чем я представлял! ❤', icon: 'heart' },
+    ],
+  },
+  {
+    client: 'Асель',
+    order: 'День рождения дочки',
+    lines: [
+      { text: 'Привет! Дочке 5 лет, нужен яркий пригласительный 🎈', icon: 'dots' },
+      { text: 'Привет, Асель! Какая тема праздника?', icon: 'dots' },
+      { text: 'Единороги и радуга 🦄', icon: 'heart' },
+      { text: 'Сделаем анимацию с единорогом и список подарков для гостей', icon: 'letter' },
+      { text: 'Ой, она будет в восторге!', icon: 'dots' },
+      { text: 'Вот ссылка на готовое приглашение 💌', icon: 'letter' },
+      { text: 'Спасибо огромное! ❤', icon: 'heart' },
+    ],
+  },
+  {
+    client: 'Ерлан',
+    order: 'Қыз ұзату',
+    lines: [
+      { text: 'Добрый день! Готовим қыз ұзату для сестры', icon: 'dots' },
+      { text: 'Добрый день, Ерлан! Поздравляем вашу семью 🌸', icon: 'dots' },
+      { text: 'Нужно на казахском, торжественно и с программой вечера', icon: 'ring' },
+      { text: 'Добавим программу по часам, дресс-код и карту проезда', icon: 'letter' },
+      { text: 'Супер, и чтобы родственники могли подтвердить участие', icon: 'dots' },
+      { text: 'Всё готово, проверьте 💌', icon: 'letter' },
+      { text: 'Керемет! Отправляем всем ❤', icon: 'heart' },
+    ],
+  },
+]
+/** After a visit the host keeps the chat on their card for a while, marked finished. */
+const KEEP_CHAT_FOR = 90
 
 function painted(geo, hex) {
   const g = geo.index ? geo.toNonIndexed() : geo
@@ -302,6 +361,7 @@ export class ClientVisits {
           return this._hide(guest)
         }
         guest.host = next
+        guest.script = SCRIPTS[(this._scriptAt = ((this._scriptAt ?? Math.floor(Math.random() * SCRIPTS.length)) + 1) % SCRIPTS.length)]
         guest.seat.set(seat.x, 0, seat.z)
         guest.look = (guest.look + 1 + Math.floor(Math.random() * (LOOKS.length - 1))) % LOOKS.length
         this.batch.setGeometryIdAt(guest.body, this._lookIds[guest.look])
@@ -325,7 +385,7 @@ export class ClientVisits {
           break
         }
         if (!guest.away) guest.t += dt
-        if (guest.t > TALK_FOR) {
+        if (guest.t > guest.script.lines.length * LINE_EVERY) {
           guest.state = 'happy'
           guest.t = 0
         }
@@ -355,6 +415,12 @@ export class ClientVisits {
   }
 
   _leave(guest, colony, door) {
+    // The host keeps the conversation for a while, so a click after the guest has gone
+    // still shows how it ended.
+    if (guest.host && guest.script) {
+      const done = guest.state === 'bow' || guest.state === 'happy'
+      ;(this._recent ||= new Map()).set(guest.host.id, { chat: this._chat(guest, done ? 'done' : 'left'), until: performance.now() + KEEP_CHAT_FOR * 1000 })
+    }
     guest.state = 'walk-out'
     guest.path = this._route(colony, guest.pos, door)
   }
@@ -438,9 +504,12 @@ export class ClientVisits {
       // Turns: the guest speaks, then the host answers, with a beat of silence between.
       const line = Math.floor(guest.t / LINE_EVERY)
       const within = guest.t - line * LINE_EVERY
-      if (within < LINE_EVERY * 0.8) {
-        if (line % 2 === 0) mineKind = CLIENT_LINES[(line / 2) % CLIENT_LINES.length]
-        else theirKind = HOST_LINES[((line - 1) / 2) % HOST_LINES.length]
+      const said = guest.script.lines[line]
+      if (said && within < LINE_EVERY * 0.85) {
+        // Typing dots first, then what the line is about.
+        const kind = within < TYPING_FOR ? 'dots' : said.icon
+        if (line % 2 === 0) mineKind = kind
+        else theirKind = kind
       }
     } else if (guest.state === 'happy') {
       mineKind = 'happy'
@@ -465,6 +534,40 @@ export class ClientVisits {
       const s = scaleAt(theirs.position) * pop(guest.t % LINE_EVERY)
       theirs.scale.set(s, s, 1)
       theirs.visible = true
+    }
+  }
+
+  /**
+   * The conversation a classmate is having (or just had) with a guest, for their card:
+   * `{ client, order, state, messages: [{ from, text }], typing }`, or null.
+   */
+  conversationFor(agentId) {
+    const guest = this.guests.find((g) => g.host?.id === agentId && g.script && g.state !== 'away')
+    if (guest && guest.state !== 'walk-out') return this._chat(guest)
+    const recent = this._recent?.get(agentId)
+    if (recent && recent.until > performance.now()) return recent.chat
+    return null
+  }
+
+  _chat(guest, ended = null) {
+    const lines = guest.script.lines
+    let shown = 0
+    let typing = null
+    if (guest.state === 'walk-in') shown = 0
+    else if (guest.state === 'seated') {
+      const line = Math.floor(guest.t / LINE_EVERY)
+      const within = guest.t - line * LINE_EVERY
+      shown = Math.min(lines.length, line + (within >= TYPING_FOR ? 1 : 0))
+      if (line < lines.length && within < TYPING_FOR) typing = line % 2 === 0 ? 'client' : 'host'
+      if (guest.away) typing = null
+    } else shown = lines.length
+    const state = ended || (guest.state === 'walk-in' ? 'coming' : guest.state === 'seated' ? (guest.away ? 'waiting' : 'talking') : 'done')
+    return {
+      client: guest.script.client,
+      order: guest.script.order,
+      state,
+      typing,
+      messages: lines.slice(0, shown).map((l, i) => ({ from: i % 2 === 0 ? 'client' : 'host', text: l.text })),
     }
   }
 

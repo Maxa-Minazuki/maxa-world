@@ -1530,7 +1530,10 @@ engine.add({
       // A selected astronaut that walked off the roster should not keep a stale card open.
       const agent = colony.agentFor(selectedId)
       if (!agent) select(null, {})
-      else hud.placeCard(screenOf(agent))
+      else {
+        if (clientVisits) hud.setChat(clientVisits.conversationFor(selectedId))
+        hud.placeCard(screenOf(agent))
+      }
     }
     hud.setFps(engine.perf, engine.viewport, `${colony.astronauts.visibleCount} bots · ${colony.particles.liveCount} bits`)
     ambience.update(dt, engine.camera, soundWorld())
